@@ -221,7 +221,19 @@ with analysis_tab:
         st.markdown("#### Numeric correlation")
         corr = df[numeric_cols].corr(numeric_only=True)
         st.dataframe(corr.style.format("{:.2f}"), use_container_width=True)
-        st.bar_chart(corr.abs().where(np.triu(np.ones(corr.shape), k=1).astype(bool)).stack().sort_values(ascending=False).head(15))
+        upper_triangle = corr.where(np.triu(np.ones(corr.shape), k=1).astype(bool))
+        corr_pairs = upper_triangle.stack().rename("Correlation").reset_index()
+        if not corr_pairs.empty:
+            corr_pairs.columns = ["Feature 1", "Feature 2", "Correlation"]
+            corr_pairs["Absolute correlation"] = corr_pairs["Correlation"].abs()
+            corr_pairs["Feature pair"] = corr_pairs["Feature 1"].astype(str) + " ↔ " + corr_pairs["Feature 2"].astype(str)
+            top_pairs = corr_pairs.sort_values("Absolute correlation", ascending=False).head(15)
+            st.markdown("**Strongest numeric relationships**")
+            st.bar_chart(top_pairs.set_index("Feature pair")[["Absolute correlation"]])
+            st.dataframe(top_pairs[["Feature 1", "Feature 2", "Correlation"]],
+                         use_container_width=True, hide_index=True)
+        else:
+            st.info("No valid numeric correlations could be calculated for this dataset.")
 
 with training_tab:
     st.subheader("Train and compare algorithms")
