@@ -17,7 +17,7 @@ from sklearn.metrics import (
     mean_absolute_error, mean_squared_error, precision_score, r2_score,
     recall_score,
 )
-from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score, train_test_split
+from sklearn.model_selection import KFold, StratifiedKFold, RandomizedSearchCV, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
@@ -312,3 +312,59 @@ def outlier_summary(data: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=[
         "Column", "Outliers", "Outlier rate (%)", "Lower IQR bound", "Upper IQR bound"
     ])
+
+
+
+def tune_dataset_model(data: pd.DataFrame, target: str, task: str,
+                       features: list[str] | None = None, test_size: float = 0.2,
+                       random_state: int = 42, cv_folds: int = 5,
+                       n_iter: int = 12) -> dict[str, Any]:
+    """Tune a Random Forest using training-only CV and return hold-out metrics."""
+    X, y, selected, dropped = _prepare_xy(data, target, task, features)
+    X_train, X_test, y_train, y_test = _split(X, y, task, test_size, random_state)
+    if task == "classification":
+        folds = min(int(cv_folds), int(y_train.value_counts().min()))
+        if folds < 2:
+            raise ValueError("Tuning needs at least two training rows in every class.")
+        cv = StratifiedKFold(n_splits=folds, shuffle=True, random_state=random_state)
+        scoring = "f1_weighted"
+        cv_metric = "CV weighted F1"
+    else:
+        folds = min(int(cv_folds), len(y_train))
+        if folds < 2:
+            raise ValueError("Tuning needs at least two training rows.")
+        cv = KFold(n_splits=folds, shuffle=True, random_state=random_state)
+        scoring = "neg_mean_absolute_error"
+        cv_metric = "CV MAE"
+    estimator, scale = _algorithms(task)["Random Forest"]
+    pipeline = Pipeline([("preprocessor", _preprocessor(X_train, scale)), ("model", estimator)])
+    search = RandomizedSearchCV(
+        pipeline,
+        param_distributions={
+            "model__n_estimators": [150, 220, 300, 400],
+            "model__max_depth": [None, 10, 20, 30],
+            "model__min_samples_split": [2, 4, 8, 12],
+            "model__min_samples_leaf": [1, 2, 4, 6],
+            "model__max_features": ["sqrt", 0.6, 0.8, 1.0],
+        },
+        n_iter=max(1, min(int(n_iter), 24)),
+        scoring=scoring, cv=cv, random_state=random_state, n_jobs=-1,
+        refit=True, error_score="raise",
+    )
+    search.fit(X_train, y_train)
+    model = search.best_estimator_
+    predicted = model.predict(X_test)
+    report = classification_report(y_test, predicted, zero_division=0, output_dict=True) if task == "classification" else None
+    labels = sorted(pd.Series(y).astype(str).unique().tolist()) if task == "classification" else None
+    return {
+        "model": model, "task": task, "target": target, "features": selected,
+        "algorithm": "Tuned Random Forest", "metrics": _metrics(task, y_test, predicted),
+        "actual": pd.Series(y_test).reset_index(drop=True),
+        "predicted": pd.Series(predicted).reset_index(drop=True),
+        "train_rows": len(X_train), "test_rows": len(X_test), "dropped_target_rows": dropped,
+        "classification_report": report,
+        "confusion_matrix": confusion_matrix(y_test, predicted, labels=labels) if task == "classification" else None,
+        "class_labels": labels, "cv_folds": folds, "cv_metric": cv_metric,
+        "cv_score": float(-search.best_score_ if task == "regression" else search.best_score_),
+        "best_params": search.best_params_, "tuning_iterations": len(search.cv_results_["params"]),
+    }
