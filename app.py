@@ -169,8 +169,8 @@ with st.sidebar:
 
 
 # ---------- Main navigation ----------
-prediction_tab, analysis_tab, about_tab = st.tabs(
-    ["🧮  Sales prediction", "📊  Business analysis", "ℹ️  Project details"]
+prediction_tab, analysis_tab, performance_tab, about_tab = st.tabs(
+    ["🧮  Sales prediction", "📊  Business analysis", "🎯  Model performance", "ℹ️  Project details"]
 )
 
 with prediction_tab:
@@ -399,6 +399,110 @@ with analysis_tab:
             "These are descriptive summaries of the selected historical transactions. "
             "Feature importance is available in the model outputs and does not establish causation."
         )
+
+
+with performance_tab:
+    st.subheader("Model performance")
+    st.markdown(
+        '<p class="section-note">Evaluate the tuned Random Forest on the same '
+        'held-out 20% test split used during model development.</p>',
+        unsafe_allow_html=True,
+    )
+
+    from sklearn.dummy import DummyRegressor
+    from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+    from sklearn.model_selection import train_test_split
+    import numpy as np
+
+    @st.cache_data
+    def calculate_model_metrics(data):
+        numeric = ["Quantity", "Discount"]
+        categorical = [
+            "Ship Mode", "Segment", "City", "State",
+            "Region", "Category", "Sub-Category"
+        ]
+        feature_columns = numeric + categorical
+        X = data[feature_columns]
+        y = data["Sales"]
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.20, random_state=42
+        )
+        predicted = model.predict(X_test)
+        baseline = DummyRegressor(strategy="mean")
+        baseline.fit(X_train, y_train)
+        baseline_predicted = baseline.predict(X_test)
+        return (
+            y_test.reset_index(drop=True),
+            pd.Series(predicted),
+            {
+                "MAE": mean_absolute_error(y_test, predicted),
+                "RMSE": np.sqrt(mean_squared_error(y_test, predicted)),
+                "R2": r2_score(y_test, predicted),
+                "Baseline MAE": mean_absolute_error(y_test, baseline_predicted),
+            },
+        )
+
+    actual, predicted, scores = calculate_model_metrics(df)
+    errors = actual - predicted
+    improvement = (1 - scores["MAE"] / scores["Baseline MAE"]) * 100
+
+    score_cols = st.columns(4)
+    score_cols[0].metric("Mean absolute error", f"${scores['MAE']:,.2f}")
+    score_cols[1].metric("Root mean squared error", f"${scores['RMSE']:,.2f}")
+    score_cols[2].metric("R² score", f"{scores['R2']:.4f}")
+    score_cols[3].metric("MAE improvement vs baseline", f"{improvement:.1f}%")
+
+    st.info(
+        f"The tuned model's MAE is {improvement:.1f}% lower than the "
+        f"mean-prediction baseline on this test split. R² of "
+        f"{scores['R2']:.4f} indicates that substantial variation remains unexplained."
+    )
+
+    performance_left, performance_right = st.columns(2, gap="large")
+    with performance_left:
+        st.markdown("#### Actual vs. predicted sales")
+        scatter_data = pd.DataFrame(
+            {"Actual sales": actual, "Predicted sales": predicted}
+        )
+        st.scatter_chart(
+            scatter_data,
+            x="Actual sales",
+            y="Predicted sales",
+            use_container_width=True,
+        )
+        st.caption(
+            "Points closer to the ideal diagonal relationship represent more accurate estimates."
+        )
+
+    with performance_right:
+        st.markdown("#### Prediction error distribution")
+        error_data = pd.DataFrame({"Prediction error": errors})
+        st.histogram_chart(error_data, x="Prediction error")
+        st.caption("Error is actual sales minus predicted sales; positive values indicate underprediction.")
+
+    st.markdown("#### Metric comparison")
+    comparison = pd.DataFrame(
+        {
+            "Metric": ["MAE", "RMSE"],
+            "Tuned Random Forest": [scores["MAE"], scores["RMSE"]],
+            "Mean baseline": [
+                scores["Baseline MAE"],
+                np.sqrt(mean_squared_error(actual, [df["Sales"].mean()] * len(actual))),
+            ],
+        }
+    )
+    st.dataframe(
+        comparison.style.format(
+            {"Tuned Random Forest": "${:,.2f}", "Mean baseline": "${:,.2f}"}
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    st.warning(
+        "These results describe one fixed hold-out split, not guaranteed future accuracy. "
+        "Feature importance and prediction patterns are not causal explanations."
+    )
 
 
 with about_tab:
