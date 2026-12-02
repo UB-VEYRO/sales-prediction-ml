@@ -123,14 +123,14 @@ def _algorithms(task: str):
             "Random Forest": (RandomForestRegressor(n_estimators=220, min_samples_leaf=2, n_jobs=-1, random_state=42), False),
             "Extra Trees": (ExtraTreesRegressor(n_estimators=220, min_samples_leaf=2, n_jobs=-1, random_state=42), False),
             "Decision Tree": (DecisionTreeRegressor(min_samples_leaf=3, random_state=42), False),
-            "Hist Gradient Boosting": (HistGradientBoostingRegressor(max_iter=150, random_state=42), False),
+            "AdaBoost": (AdaBoostRegressor(n_estimators=100, random_state=42), False),
             "Ridge Regression": (Ridge(alpha=1.0), True),
         }
     return {
         "Random Forest": (RandomForestClassifier(n_estimators=220, min_samples_leaf=2, class_weight="balanced", n_jobs=-1, random_state=42), False),
         "Extra Trees": (ExtraTreesClassifier(n_estimators=220, min_samples_leaf=2, class_weight="balanced", n_jobs=-1, random_state=42), False),
         "Decision Tree": (DecisionTreeClassifier(min_samples_leaf=3, class_weight="balanced", random_state=42), False),
-        "Hist Gradient Boosting": (HistGradientBoostingClassifier(max_iter=150, random_state=42), False),
+        "AdaBoost": (AdaBoostClassifier(n_estimators=100, random_state=42), False),
         "Logistic Regression": (LogisticRegression(max_iter=1500, class_weight="balanced"), True),
     }
 
