@@ -17,7 +17,7 @@ from sklearn.metrics import (
     mean_absolute_error, mean_squared_error, precision_score, r2_score,
     recall_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
@@ -184,19 +184,50 @@ def train_dataset_model(data: pd.DataFrame, target: str, task: str,
 
 def compare_dataset_models(data: pd.DataFrame, target: str, task: str,
                            features: list[str] | None = None, test_size: float = 0.2,
-                           random_state: int = 42) -> tuple[pd.DataFrame, dict[str, Any]]:
+                           random_state: int = 42, cv_folds: int = 5) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Select the algorithm by cross-validation on training data, then evaluate once on the hold-out test set."""
     X, y, selected, dropped = _prepare_xy(data, target, task, features)
     X_train, X_test, y_train, y_test = _split(X, y, task, test_size, random_state)
+
+    requested_folds = int(cv_folds)
+    if requested_folds < 2:
+        raise ValueError("Cross-validation folds must be at least 2.")
+    if task == "classification":
+        smallest_class = int(y_train.value_counts().min())
+        effective_folds = min(requested_folds, smallest_class)
+        if effective_folds < 2:
+            raise ValueError("Cross-validation needs at least two training rows in every class. Increase the dataset size or test split.")
+        splitter = StratifiedKFold(n_splits=effective_folds, shuffle=True, random_state=random_state)
+        scoring = "f1_weighted"
+        cv_metric = "CV Mean weighted F1"
+        higher_is_better = True
+    else:
+        effective_folds = min(requested_folds, len(y_train))
+        if effective_folds < 2:
+            raise ValueError("Cross-validation needs at least two training rows.")
+        splitter = KFold(n_splits=effective_folds, shuffle=True, random_state=random_state)
+        scoring = "neg_mean_absolute_error"
+        cv_metric = "CV Mean MAE"
+        higher_is_better = False
+
     rows, fitted = [], {}
     for name, (estimator, scale) in _algorithms(task).items():
+        pipeline = Pipeline([("preprocessor", _preprocessor(X_train, scale)), ("model", estimator)])
+        scores = cross_val_score(pipeline, X_train, y_train, cv=splitter, scoring=scoring, n_jobs=None)
+        cv_scores = scores if higher_is_better else -scores
         model = _fit_model(X_train, y_train, estimator, scale)
         predicted = model.predict(X_test)
         metrics = _metrics(task, y_test, predicted)
-        rows.append({"Algorithm": name, **metrics})
+        rows.append({
+            "Algorithm": name,
+            cv_metric: float(np.mean(cv_scores)),
+            "CV Std": float(np.std(cv_scores, ddof=1)) if len(cv_scores) > 1 else 0.0,
+            **metrics,
+        })
         fitted[name] = model
+
     table = pd.DataFrame(rows)
-    score = "MAE" if task == "regression" else "F1 (weighted)"
-    best_name = table.sort_values(score, ascending=(task == "regression")).iloc[0]["Algorithm"]
+    best_name = table.sort_values(cv_metric, ascending=not higher_is_better).iloc[0]["Algorithm"]
     best_model = fitted[best_name]
     best_pred = best_model.predict(X_test)
     report = classification_report(y_test, best_pred, zero_division=0, output_dict=True) if task == "classification" else None
@@ -209,10 +240,10 @@ def compare_dataset_models(data: pd.DataFrame, target: str, task: str,
         "train_rows": len(X_train), "test_rows": len(X_test), "dropped_target_rows": dropped,
         "classification_report": report,
         "confusion_matrix": confusion_matrix(y_test, best_pred, labels=labels) if task == "classification" else None,
-        "class_labels": labels,
+        "class_labels": labels, "cv_folds": effective_folds, "cv_metric": cv_metric,
+        "cv_score": float(table.loc[table["Algorithm"] == best_name, cv_metric].iloc[0]),
     }
-    return table.sort_values(score, ascending=(task == "regression")).reset_index(drop=True), result
-
+    return table.sort_values(cv_metric, ascending=not higher_is_better).reset_index(drop=True), result
 
 def get_feature_importance(result: dict[str, Any]) -> pd.DataFrame:
     """Return tree importance or absolute linear coefficients when available."""
