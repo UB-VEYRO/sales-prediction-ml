@@ -1,31 +1,73 @@
 # Sales Prediction Using Machine Learning
 
-A machine learning project that predicts retail sales using historical Superstore data. It uses a tuned Random Forest Regressor and provides an interactive dashboard built with Streamlit.
+[![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![Scikit-learn](https://img.shields.io/badge/Scikit--learn-Random%20Forest-orange?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Tests](https://github.com/UB-VEYRO/sales-prediction-ml/actions/workflows/tests.yml/badge.svg)](https://github.com/UB-VEYRO/sales-prediction-ml/actions/workflows/tests.yml)
+[![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 
-## Project Overview
+An end-to-end machine learning project that explores US retail transactions and predicts sales using a tuned Random Forest Regressor. The project includes data cleaning, exploratory analysis, model evaluation, a Streamlit dashboard, automated tests, and a GitHub Actions workflow.
 
-This project analyzes retail sales data from the United States and builds a machine learning model to estimate sales based on product, customer, shipping and transaction-related information.
+## Project at a glance
 
-**Objectives**
-- Clean and prepare retail sales data.
-- Perform Exploratory Data Analysis (EDA).
-- Identify sales and profit patterns.
-- Train and evaluate regression models.
-- Predict sales using new input data.
-- Present insights through an interactive dashboard.
+| Item | Details |
+|---|---|
+| Dataset | Sample Superstore (United States) |
+| Original records | 9,994 |
+| Cleaned records | 9,977 |
+| Input columns in source data | 13 |
+| Prediction target | Sales |
+| Model | Tuned Random Forest Regressor |
+| Dashboard | Streamlit |
+| Automated tests | 13 |
 
-## Dataset
+## Dashboard
 
-- Dataset: Sample Superstore
-- Country: United States
-- Original records: 9,994
-- Cleaned records: 9,977
-- Features: 13 columns
-- File format: CSV
+The Streamlit application has three sections:
 
-The dataset contains information about sales, profit, quantity, discounts, product categories, customer segments, cities, states and regions.
+- **Sales Prediction** — enter product, order, customer, and location details to estimate sales.
+- **Business Analysis** — explore total sales, profit, quantity sold, and category/region visualizations.
+- **About** — review the project scope, technology stack, and model information.
 
-## Technology Stack
+To view the dashboard locally, follow the setup instructions below and run `streamlit run app.py`.
+
+## Model performance
+
+The model uses an 80/20 train-test split with `random_state=42`.
+
+| Metric | Tuned Random Forest |
+|---|---:|
+| Mean Absolute Error (MAE) | $175.61 |
+| Root Mean Squared Error (RMSE) | $471.21 |
+| R² score | 0.3816 |
+| Mean-baseline MAE | $268.36 |
+
+The tuned model reduces MAE compared with the mean-prediction baseline. The R² score is modest, so the model is best understood as an educational portfolio model rather than a production-ready forecasting system. Metrics are based on the available test split and should not be interpreted as a guarantee of future performance.
+
+### Features used
+
+**Numeric:** Quantity, Discount
+
+**Categorical:** Ship Mode, Segment, City, State, Region, Category, Sub-Category
+
+Profit is intentionally excluded from the input features because it is not available at the time a sales estimate is requested and could cause target leakage.
+
+## Dataset and data preparation
+
+The project uses the Sample Superstore CSV dataset, which contains US retail transaction information such as product categories, customer segments, geography, quantity, discount, sales, and profit.
+
+The cleaning pipeline:
+1. Loads the original CSV from `data/raw/`.
+2. Standardizes column names and trims text whitespace.
+3. Removes exact duplicate records (17 in the supplied dataset).
+4. Rejects non-positive sales values.
+5. Saves the cleaned data to `data/processed/superstore_cleaned.csv`.
+
+The original dataset is kept unchanged. Negative profit values are retained because loss-making transactions are meaningful business observations.
+
+> **Dataset scope:** This is United States retail data, not Indian retail data. Model results may not generalize to other markets.
+
+## Technology stack
 
 - Python 3.12
 - Pandas and NumPy
@@ -34,46 +76,16 @@ The dataset contains information about sales, profit, quantity, discounts, produ
 - Joblib
 - Streamlit
 - Pytest
+- GitHub Actions
 
-## Machine Learning Model
-
-**Algorithm:** Tuned Random Forest Regressor
-
-**Target variable:** Sales
-
-**Input features:**
-- Quantity
-- Discount
-- Ship Mode
-- Segment
-- City
-- State
-- Region
-- Category
-- Sub-Category
-
-Profit is excluded from the input features to avoid target leakage.
-
-### Model Performance
-
-| Metric | Result |
-|---|---:|
-| MAE | $175.61 |
-| RMSE | $471.21 |
-| R² Score | 0.3816 |
-| Baseline MAE | $268.36 |
-
-The tuned Random Forest model improves MAE over the mean-prediction baseline. Its R² score indicates that substantial sales variation remains unexplained, so it should be treated as an educational predictive model rather than a production-ready forecasting system.
-
-## Project Structure
+## Repository structure
 
 ```text
-sales-prediction/
+sales-prediction-ml/
 ├── data/
 │   ├── raw/
 │   └── processed/
 ├── models/
-├── notebooks/
 ├── outputs/
 ├── src/
 │   ├── data_cleaning.py
@@ -86,128 +98,132 @@ sales-prediction/
 │   ├── test_data_cleaning.py
 │   ├── test_model.py
 │   └── test_prediction.py
+├── .github/
+│   └── workflows/
+│       └── tests.yml
 ├── app.py
 ├── requirements.txt
 └── README.md
 ```
 
-## Installation
+## Run locally
 
-Clone the repository and enter the project directory:
+### 1. Clone the repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd sales-prediction
+git clone https://github.com/UB-VEYRO/sales-prediction-ml.git
+cd sales-prediction-ml
 ```
 
-Create and activate a virtual environment:
+### 2. Create and activate a virtual environment
+
+Linux / WSL:
 
 ```bash
-python -m venv ai-env
+python3 -m venv ai-env
 source ai-env/bin/activate
 ```
 
-Install dependencies:
+Windows PowerShell:
+
+```powershell
+py -3.12 -m venv ai-env
+.\ai-env\Scripts\Activate.ps1
+```
+
+### 3. Install dependencies
 
 ```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-## Running the Project
+### 4. Obtain the dataset
 
-### 1. Clean the dataset
+The raw dataset and generated artifacts are excluded from Git to keep the repository lightweight. Download the original `SampleSuperstore.csv` from the source used by the CI workflow and place it at:
+
+```text
+data/raw/SampleSuperstore.csv
+```
+
+### 5. Prepare data and train the model
 
 ```bash
 python src/data_cleaning.py
-```
-
-### 2. Perform exploratory data analysis
-
-```bash
 python src/eda.py
-```
-
-### 3. Train the machine learning model
-
-```bash
 python src/train_model.py
-```
-
-### 4. Evaluate the model
-
-```bash
 python src/evaluate_model.py
 ```
 
-### 5. Run sales prediction
+These commands create the cleaned CSV, trained model, and analysis outputs locally.
 
-```bash
-python src/predict.py
-```
-
-### 6. Launch the Streamlit dashboard
+### 6. Launch the dashboard
 
 ```bash
 streamlit run app.py
 ```
 
-Open `http://localhost:8501` in your browser.
+Open [http://localhost:8501](http://localhost:8501).
 
-**Note:** The raw dataset and trained model are excluded from Git by the project's `.gitignore`. Obtain the dataset and generate the cleaned CSV and model before running the dashboard.
+### 7. Run the command-line predictor
 
-## Automated Testing
+```bash
+python src/predict.py
+```
 
-This project uses Pytest.
+## Automated tests
 
-Run all tests:
+Run the test suite:
 
 ```bash
 python -m pytest tests/ -v
 ```
 
-Current test results:
+The current suite contains 13 tests:
 
-- Data cleaning: 4 passed
-- Model validation: 6 passed
-- Prediction validation: 3 passed
-- **Total: 13 passed**
+| Test area | Tests |
+|---|---:|
+| Data cleaning | 4 |
+| Model loading and predictions | 6 |
+| Prediction input handling | 3 |
+| **Total** | **13** |
 
-## Outputs
+GitHub Actions runs the workflow on pushes and pull requests targeting `main`. It installs dependencies, downloads the source dataset, rebuilds the cleaned data and model, and runs the tests.
 
-The project generates visualizations and reports, including:
+## Generated outputs
 
-- Sales by category
-- Sales by region
+The analysis pipeline creates charts and CSV reports, including:
+
+- Sales by category and region
 - Profit by category
-- Sales distribution
-- Sales versus profit
+- Sales distribution and sales-versus-profit analysis
 - Feature importance
 - Prediction results
 - Model comparison
 
-## Limitations
+## Limitations and responsible interpretation
 
-- The dataset represents US retail transactions, not Indian retail sales.
-- The model has a moderate R² score.
-- Predictions may not generalize to different markets or future business conditions.
-- Further feature engineering and model improvements may improve performance.
+- The source data represents US retail transactions and may not reflect other markets.
+- The model's R² score (0.3816) indicates that much of the variation in sales remains unexplained.
+- A feature-importance score describes the model's predictive reliance on a feature; it does not establish causation.
+- Predictions should be treated as estimates for learning and demonstration, not as guaranteed business outcomes.
 
-## Future Improvements
+## Future improvements
 
-- Improve model accuracy through feature engineering and hyperparameter optimization.
-- Add more advanced regression algorithms.
-- Improve dashboard design and usability.
-- Deploy the application online.
-- Explore additional retail datasets.
+- Add richer transaction-level and time-based features if suitable data becomes available.
+- Compare additional regression algorithms and validate with cross-validation.
+- Improve prediction uncertainty and error analysis.
+- Add dashboard filters and clearer model diagnostics.
+- Deploy the Streamlit application.
 
 ## Author
 
-**Uday Behra**
-
+**Uday Behra**  
 BCA Student | Data Science & AI/ML Enthusiast
 
-GitHub: https://github.com/UB-VEYRO
+- GitHub: [@UB-VEYRO](https://github.com/UB-VEYRO)
+- Project: [sales-prediction-ml](https://github.com/UB-VEYRO/sales-prediction-ml)
 
 ---
 
-*Developed as a practical machine learning portfolio project.*
+Built as a practical machine learning portfolio project.
