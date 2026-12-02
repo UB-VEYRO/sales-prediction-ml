@@ -280,8 +280,13 @@ with training_tab:
         if comparison_table is not None:
             st.markdown("#### Algorithm leaderboard")
             st.dataframe(comparison_table, use_container_width=True, hide_index=True)
-            score_name = "MAE" if task == "regression" else "F1 (weighted)"
-            st.caption(f"Best model selected by {'lowest' if task == 'regression' else 'highest'} {score_name} on this hold-out split.")
+            if result.get("cv_metric"):
+                direction = "lowest" if task == "regression" else "highest"
+                st.caption(
+                    f"Selected by {direction} {result['cv_metric']} across "
+                    f"{result['cv_folds']} folds on training data. Hold-out metrics above "
+                    "are the final evaluation on data not used for model selection."
+                )
 
 with explain_tab:
     result = st.session_state.get("veyro_model_result")
