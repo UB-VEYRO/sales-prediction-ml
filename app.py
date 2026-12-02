@@ -267,6 +267,18 @@ with prediction_tab:
 
         try:
             prediction = float(model.predict(input_data)[0])
+            result_record = {
+                "Predicted Sales ($)": round(prediction, 2),
+                "Category": category,
+                "Sub-Category": subcategory,
+                "Quantity": int(quantity),
+                "Discount": float(discount),
+                "Segment": segment,
+                "Ship Mode": ship_mode,
+                "City": city,
+                "State": state,
+                "Region": region,
+            }
             st.session_state["sales_prediction_result"] = {
                 "value": prediction,
                 "category": category,
@@ -275,6 +287,9 @@ with prediction_tab:
                 "city": city,
                 "state": state,
             }
+            if "prediction_history" not in st.session_state:
+                st.session_state["prediction_history"] = []
+            st.session_state["prediction_history"].insert(0, result_record)
         except Exception as exc:
             st.error(f"Prediction failed: {exc}")
 
@@ -297,6 +312,23 @@ with prediction_tab:
             "This value is a model estimate, not a guaranteed transaction "
             "amount. Actual sales can differ from the prediction."
         )
+
+    history = st.session_state.get("prediction_history", [])
+    if history:
+        st.divider()
+        st.markdown("#### Recent prediction history")
+        history_df = pd.DataFrame(history)
+        st.dataframe(history_df, use_container_width=True, hide_index=True)
+        st.download_button(
+            "⬇️ Download prediction history (CSV)",
+            data=history_df.to_csv(index=False).encode("utf-8"),
+            file_name="veyro_prediction_history.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+        if st.button("Clear prediction history", key="clear_prediction_history"):
+            st.session_state["prediction_history"] = []
+            st.rerun()
 
 
 with analysis_tab:
@@ -398,6 +430,13 @@ with analysis_tab:
         st.caption(
             "These are descriptive summaries of the selected historical transactions. "
             "Feature importance is available in the model outputs and does not establish causation."
+        )
+        st.download_button(
+            "⬇️ Download filtered transactions (CSV)",
+            data=filtered_df.to_csv(index=False).encode("utf-8"),
+            file_name="veyro_filtered_sales_analysis.csv",
+            mime="text/csv",
+            use_container_width=True,
         )
 
 
