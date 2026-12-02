@@ -34,7 +34,7 @@ def read_upload(uploaded):
             return pd.read_csv(BytesIO(content))
         except UnicodeDecodeError:
             return pd.read_csv(BytesIO(content), encoding="latin1")
-    if uploaded.name.lower().endswith((".xlsx", ".xls")):
+    if uploaded.name.lower().endswith((".xlsx")):
         return pd.read_excel(BytesIO(content))
     raise ValueError("Upload a CSV or Excel file.")
 
@@ -45,7 +45,7 @@ with st.sidebar:
     source = st.radio("Choose dataset", ["Sample Superstore", "Upload your dataset"])
     uploaded = None
     if source == "Upload your dataset":
-        uploaded = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx", "xls"])
+        uploaded = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
         st.caption("Your uploaded data is processed in this app session. Avoid uploading confidential or personal data.")
 
 try:
