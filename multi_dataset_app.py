@@ -52,16 +52,25 @@ def show_dataframe(data, **kwargs):
     st.dataframe(safe, **kwargs)
 
 
-def read_upload(uploaded):
-    content = uploaded.getvalue()
-    if uploaded.name.lower().endswith(".csv"):
+@st.cache_data(show_spinner="Reading uploaded dataset...")
+def read_upload(file_name: str, content: bytes):
+    """Parse an uploaded file once per unique file; reuse the cached result on reruns."""
+    if file_name.lower().endswith(".csv"):
         try:
-            return pd.read_csv(BytesIO(content))
+            return pd.read_csv(BytesIO(content), low_memory=False)
         except UnicodeDecodeError:
-            return pd.read_csv(BytesIO(content), encoding="latin1")
-    if uploaded.name.lower().endswith(".xlsx"):
-        return pd.read_excel(BytesIO(content))
+            return pd.read_csv(BytesIO(content), encoding="latin1", low_memory=False)
+    if file_name.lower().endswith(".xlsx"):
+        return pd.read_excel(BytesIO(content), engine="openpyxl")
     raise ValueError("Upload a CSV or Excel file.")
+
+
+@st.cache_data(show_spinner="Cleaning uploaded dataset...")
+def load_and_clean_upload(file_name: str, content: bytes):
+    """Cache parsing and cleaning together so ordinary UI reruns do not repeat the work."""
+    raw = read_upload(file_name, content)
+    cleaned, report = inspect_and_clean(raw)
+    return raw, cleaned, report
 
 
 def make_pdf_report(dataset_name, result, comparison, importance, history_count):
@@ -135,11 +144,15 @@ try:
     if source == "Sample Superstore":
         raw_df, dataset_label = load_sample(), "Sample Superstore"
     elif uploaded is not None:
-        raw_df, dataset_label = read_upload(uploaded), uploaded.name
+        dataset_label = uploaded.name
+        raw_df, cleaned_df, cleaning_report = load_and_clean_upload(
+            uploaded.name, uploaded.getvalue()
+        )
     else:
         st.info("Upload a CSV or Excel file from the sidebar, or choose Sample Superstore.")
         st.stop()
-    cleaned_df, cleaning_report = inspect_and_clean(raw_df)
+    if source == "Sample Superstore":
+        cleaned_df, cleaning_report = inspect_and_clean(raw_df)
 except Exception as exc:
     st.error(f"Could not load this dataset: {exc}")
     st.stop()
