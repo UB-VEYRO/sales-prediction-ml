@@ -476,8 +476,16 @@ with performance_tab:
 
     with performance_right:
         st.markdown("#### Prediction error distribution")
-        error_data = pd.DataFrame({"Prediction error": errors})
-        st.histogram_chart(error_data, x="Prediction error")
+        error_counts, error_edges = np.histogram(errors, bins=30)
+        error_labels = [
+            f"{error_edges[i]:,.0f} to {error_edges[i + 1]:,.0f}"
+            for i in range(len(error_edges) - 1)
+        ]
+        error_histogram = pd.DataFrame(
+            {"Number of predictions": error_counts},
+            index=error_labels,
+        )
+        st.bar_chart(error_histogram, use_container_width=True)
         st.caption("Error is actual sales minus predicted sales; positive values indicate underprediction.")
 
     st.markdown("#### Metric comparison")
