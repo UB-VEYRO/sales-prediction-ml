@@ -65,7 +65,8 @@ except Exception as exc:
     st.error(f"Could not load this dataset: {exc}")
     st.stop()
 
-dataset_id = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()\nst.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
+dataset_id = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
+st.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
 overview_tab, analysis_tab, training_tab, prediction_tab, about_tab = st.tabs(
     ["🗂️ Data overview", "📊 Business analysis", "🧠 Model training", "🔮 Prediction", "ℹ️ About"]
 )
