@@ -302,53 +302,103 @@ with prediction_tab:
 with analysis_tab:
     st.subheader("Business performance overview")
     st.markdown(
-        '<p class="section-note">Summary of the cleaned Sample Superstore '
-        'transactions used in this project.</p>',
+        '<p class="section-note">Explore the transaction data with live filters. '
+        'All metrics and charts update when filters change.</p>',
         unsafe_allow_html=True,
     )
 
-    sales_total = float(df["Sales"].sum())
-    profit_total = float(df["Profit"].sum())
-    quantity_total = int(df["Quantity"].sum())
-    average_order_sales = float(df["Sales"].mean())
+    filter_col1, filter_col2, filter_col3 = st.columns(3)
+    with filter_col1:
+        selected_regions = st.multiselect(
+            "Region",
+            sorted(df["Region"].dropna().unique().tolist()),
+            default=sorted(df["Region"].dropna().unique().tolist()),
+        )
+    with filter_col2:
+        selected_categories = st.multiselect(
+            "Category",
+            sorted(df["Category"].dropna().unique().tolist()),
+            default=sorted(df["Category"].dropna().unique().tolist()),
+        )
+    with filter_col3:
+        selected_segments = st.multiselect(
+            "Customer segment",
+            sorted(df["Segment"].dropna().unique().tolist()),
+            default=sorted(df["Segment"].dropna().unique().tolist()),
+        )
 
-    metric_cols = st.columns(4)
-    metric_cols[0].metric("Total sales", f"${sales_total:,.2f}")
-    metric_cols[1].metric("Total profit", f"${profit_total:,.2f}")
-    metric_cols[2].metric("Units sold", f"{quantity_total:,}")
-    metric_cols[3].metric("Average record sales", f"${average_order_sales:,.2f}")
-
-    st.divider()
-    chart_files = [
-        ("Sales by category", "sales_by_category.png"),
-        ("Profit by category", "profit_by_category.png"),
-        ("Sales by region", "sales_by_region.png"),
-        ("Sales distribution", "sales_distribution.png"),
-        ("Sales vs. profit", "sales_vs_profit.png"),
-        ("Feature importance", "feature_importance.png"),
+    filtered_df = df[
+        df["Region"].isin(selected_regions)
+        & df["Category"].isin(selected_categories)
+        & df["Segment"].isin(selected_segments)
     ]
 
-    for start in range(0, len(chart_files), 2):
-        chart_col1, chart_col2 = st.columns(2, gap="large")
-        for column, (chart_title, filename) in zip(
-            (chart_col1, chart_col2), chart_files[start : start + 2]
-        ):
-            image_path = OUTPUT_DIR / filename
-            with column:
-                st.markdown(f"#### {chart_title}")
-                if image_path.exists():
-                    st.image(str(image_path), use_container_width=True)
-                else:
-                    st.info(
-                        f"{filename} is not available. "
-                        "Run `python src/eda.py` or "
-                        "`python src/evaluate_model.py` to generate it."
-                    )
+    if filtered_df.empty:
+        st.warning("No transactions match these filters. Select at least one value in each filter.")
+    else:
+        sales_total = float(filtered_df["Sales"].sum())
+        profit_total = float(filtered_df["Profit"].sum())
+        quantity_total = int(filtered_df["Quantity"].sum())
+        average_order_sales = float(filtered_df["Sales"].mean())
+        record_count = len(filtered_df)
+        profit_margin = (profit_total / sales_total * 100) if sales_total else 0.0
 
-    st.caption(
-        "Feature importance indicates predictive contribution within this "
-        "trained model; it does not prove that a feature causes sales changes."
-    )
+        metric_cols = st.columns(5)
+        metric_cols[0].metric("Total sales", f"${sales_total:,.2f}")
+        metric_cols[1].metric("Total profit", f"${profit_total:,.2f}")
+        metric_cols[2].metric("Units sold", f"{quantity_total:,}")
+        metric_cols[3].metric("Avg. record sales", f"${average_order_sales:,.2f}")
+        metric_cols[4].metric("Profit margin", f"{profit_margin:.1f}%")
+
+        st.caption(f"Showing {record_count:,} of {len(df):,} cleaned transactions.")
+        st.divider()
+
+        category_sales = (
+            filtered_df.groupby("Category")["Sales"].sum().sort_values(ascending=False)
+        )
+        region_sales = (
+            filtered_df.groupby("Region")["Sales"].sum().sort_values(ascending=False)
+        )
+        category_profit = (
+            filtered_df.groupby("Category")["Profit"].sum().sort_values(ascending=False)
+        )
+        subcategory_sales = (
+            filtered_df.groupby("Sub-Category")["Sales"]
+            .sum()
+            .sort_values(ascending=False)
+            .head(10)
+        )
+
+        chart_col1, chart_col2 = st.columns(2, gap="large")
+        with chart_col1:
+            st.markdown("#### Sales by category")
+            st.bar_chart(category_sales, use_container_width=True)
+        with chart_col2:
+            st.markdown("#### Sales by region")
+            st.bar_chart(region_sales, use_container_width=True)
+
+        chart_col3, chart_col4 = st.columns(2, gap="large")
+        with chart_col3:
+            st.markdown("#### Profit by category")
+            st.bar_chart(category_profit, use_container_width=True)
+        with chart_col4:
+            st.markdown("#### Top 10 sub-categories by sales")
+            st.bar_chart(subcategory_sales, use_container_width=True)
+
+        st.divider()
+        st.markdown("#### Filtered transaction sample")
+        st.dataframe(
+            filtered_df[
+                ["Category", "Sub-Category", "Region", "Segment", "Quantity", "Sales", "Profit"]
+            ].head(15),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        st.caption(
+            "These are descriptive summaries of the selected historical transactions. "
+            "Feature importance is available in the model outputs and does not establish causation."
+        )
 
 
 with about_tab:
