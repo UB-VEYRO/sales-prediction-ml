@@ -10,7 +10,8 @@ import streamlit as st
 
 from src.multi_dataset import (
     compare_dataset_models, get_feature_importance, infer_task,
-    inspect_and_clean, make_prediction, remove_selected_columns, train_dataset_model,
+    inspect_and_clean, make_prediction, make_display_safe, outlier_summary,
+    remove_selected_columns, train_dataset_model,
 )
 
 st.set_page_config(page_title="VEYRO | ML Studio", page_icon="📈", layout="wide")
@@ -40,6 +41,14 @@ DEFAULT_DATA_URL = "https://raw.githubusercontent.com/StephDacu/Superstore-Datas
 @st.cache_data(show_spinner="Loading Sample Superstore dataset...")
 def load_sample():
     return pd.read_csv(DEFAULT_DATA_URL, encoding="latin1")
+
+
+def show_dataframe(data, **kwargs):
+    """Render a display-safe copy; keep the modelling/export dataframe untouched."""
+    safe = make_display_safe(data)
+    kwargs.pop("use_container_width", None)
+    kwargs.setdefault("width", "stretch")
+    st.dataframe(safe, **kwargs)
 
 
 def read_upload(uploaded):
@@ -165,9 +174,9 @@ if columns_to_remove:
 else:
     st.success("No columns selected for removal. All cleaned columns are active.")
 with st.expander("Preview original cleaned data (before column removal)"):
-    st.dataframe(cleaned_df.head(100), use_container_width=True, hide_index=True)
+    show_dataframe(cleaned_df.head(100), width="stretch", hide_index=True)
 with st.expander("Preview active data (after column removal)"):
-    st.dataframe(df.head(100), use_container_width=True, hide_index=True)
+    show_dataframe(df.head(100), width="stretch", hide_index=True)
 
 dataset_id = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
 st.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
@@ -197,7 +206,7 @@ with overview_tab:
         "Missing": [int(df[c].isna().sum()) for c in df.columns],
         "Unique": [int(df[c].nunique(dropna=True)) for c in df.columns],
     })
-    st.dataframe(profile, use_container_width=True, hide_index=True)
+    show_dataframe(profile, width="stretch", hide_index=True)
     left, right = st.columns(2)
     with left:
         st.markdown("#### Missing values by column")
@@ -206,16 +215,17 @@ with overview_tab:
     with right:
         st.markdown("#### Numeric summary")
         if not df.select_dtypes(include=np.number).empty:
-            st.dataframe(df.describe().transpose(), use_container_width=True)
+            show_dataframe(df.describe().transpose(), width="stretch")
         else:
             st.info("No numeric columns in this dataset.")
     with st.expander("Preview cleaned dataset"):
-        st.dataframe(df.head(200), use_container_width=True)
+        show_dataframe(df.head(200), width="stretch")
     st.download_button("⬇️ Download cleaned CSV", df.to_csv(index=False).encode("utf-8"),
                        "veyro_cleaned_dataset.csv", "text/csv")
 
 with analysis_tab:
     st.subheader("Exploratory data analysis")
+    st.caption("Charts and summaries are descriptive; review data quality before interpreting patterns.")
     numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
     categorical_cols = df.select_dtypes(exclude=np.number).columns.tolist()
     if numeric_cols:
@@ -237,7 +247,7 @@ with analysis_tab:
             with b:
                 st.markdown(f"**{measure} average by {group_by}**")
                 st.bar_chart(grouped["mean"])
-            st.dataframe(grouped.reset_index(), use_container_width=True, hide_index=True)
+            show_dataframe(grouped.reset_index(), width="stretch", hide_index=True)
         else:
             st.line_chart(series.reset_index(drop=True))
         if categorical_cols:
@@ -247,7 +257,7 @@ with analysis_tab:
                 chosen = st.multiselect(f"Select {filter_col}", options, default=options)
                 filtered = df[df[filter_col].astype(str).isin(chosen)]
                 st.caption(f"{len(filtered):,} / {len(df):,} rows")
-                st.dataframe(filtered.head(150), use_container_width=True)
+                show_dataframe(filtered.head(150), width="stretch")
                 st.download_button("⬇️ Export filtered rows", filtered.to_csv(index=False).encode("utf-8"),
                                    "veyro_filtered_data.csv", "text/csv")
     else:
@@ -255,7 +265,7 @@ with analysis_tab:
     if len(numeric_cols) >= 2:
         st.markdown("#### Numeric correlation")
         corr = df[numeric_cols].corr(numeric_only=True)
-        st.dataframe(corr.style.format("{:.2f}"), use_container_width=True)
+        show_dataframe(corr.style.format("{:.2f}"), width="stretch")
         upper_triangle = corr.where(np.triu(np.ones(corr.shape), k=1).astype(bool))
         corr_pairs = upper_triangle.stack().rename("Correlation").reset_index()
         if not corr_pairs.empty:
@@ -265,8 +275,8 @@ with analysis_tab:
             top_pairs = corr_pairs.sort_values("Absolute correlation", ascending=False).head(15)
             st.markdown("**Strongest numeric relationships**")
             st.bar_chart(top_pairs.set_index("Feature pair")[["Absolute correlation"]])
-            st.dataframe(top_pairs[["Feature 1", "Feature 2", "Correlation"]],
-                         use_container_width=True, hide_index=True)
+            show_dataframe(top_pairs[["Feature 1", "Feature 2", "Correlation"]],
+                         width="stretch", hide_index=True)
         else:
             st.info("No valid numeric correlations could be calculated for this dataset.")
 
@@ -285,9 +295,9 @@ with training_tab:
                          help="The number of folds is automatically reduced if a classification class has too few training rows.")
     train_col, compare_col = st.columns(2)
     with train_col:
-        train_clicked = st.button("🚀 Train selected model", type="primary", use_container_width=True)
+        train_clicked = st.button("🚀 Train selected model", type="primary", width="stretch")
     with compare_col:
-        compare_clicked = st.button("⚖️ Compare all algorithms", use_container_width=True)
+        compare_clicked = st.button("⚖️ Compare all algorithms", width="stretch")
     if train_clicked or compare_clicked:
         try:
             with st.spinner("Preparing data and fitting models..."):
@@ -315,7 +325,7 @@ with training_tab:
         comparison_table = st.session_state.get("veyro_model_comparison")
         if comparison_table is not None:
             st.markdown("#### Algorithm leaderboard")
-            st.dataframe(comparison_table, use_container_width=True, hide_index=True)
+            show_dataframe(comparison_table, width="stretch", hide_index=True)
             if result.get("cv_metric"):
                 direction = "lowest" if task == "regression" else "highest"
                 st.caption(
@@ -334,7 +344,7 @@ with explain_tab:
         if not importance.empty:
             st.markdown("#### Feature importance / coefficient magnitude")
             st.bar_chart(importance.set_index("Feature")["Importance"])
-            st.dataframe(importance, use_container_width=True, hide_index=True)
+            show_dataframe(importance, width="stretch", hide_index=True)
         else:
             st.info("This estimator does not expose built-in feature importance.")
         if result["task"] == "classification":
@@ -342,14 +352,14 @@ with explain_tab:
             matrix = pd.DataFrame(result["confusion_matrix"],
                                   index=[f"Actual {x}" for x in result["class_labels"]],
                                   columns=[f"Predicted {x}" for x in result["class_labels"]])
-            st.dataframe(matrix, use_container_width=True)
+            show_dataframe(matrix, width="stretch")
             st.markdown("#### Per-class report")
-            st.dataframe(pd.DataFrame(result["classification_report"]).transpose(),
-                         use_container_width=True)
+            show_dataframe(pd.DataFrame(result["classification_report"]).transpose(),
+                         width="stretch")
         else:
             st.markdown("#### Actual vs predicted")
             scatter = pd.DataFrame({"Actual": result["actual"], "Predicted": result["predicted"]})
-            st.scatter_chart(scatter, x="Actual", y="Predicted", use_container_width=True)
+            st.scatter_chart(scatter, x="Actual", y="Predicted", width="stretch")
             residuals = scatter["Actual"] - scatter["Predicted"]
             st.markdown("#### Residual distribution")
             st.bar_chart(residuals.reset_index(drop=True))
@@ -414,12 +424,12 @@ with reports_tab:
         c1, c2 = st.columns(2)
         with c1:
             st.download_button("⬇️ Download metrics CSV", report_df.to_csv(index=False).encode("utf-8"),
-                               "veyro_model_metrics.csv", "text/csv", use_container_width=True)
+                               "veyro_model_metrics.csv", "text/csv", width="stretch")
         with c2:
             pdf_bytes = make_pdf_report(dataset_label, result, comparison, importance,
                                         len(st.session_state["veyro_history"]))
             st.download_button("📄 Download PDF report", pdf_bytes, "veyro_model_report.pdf",
-                               "application/pdf", use_container_width=True)
+                               "application/pdf", width="stretch")
         if comparison is not None:
             st.download_button("⬇️ Download comparison CSV", comparison.to_csv(index=False).encode("utf-8"),
                                "veyro_algorithm_comparison.csv", "text/csv")
@@ -433,7 +443,7 @@ with history_tab:
     history = st.session_state.get("veyro_history", [])
     if history:
         history_df = pd.DataFrame([{k: v for k, v in item.items() if k != "inputs"} for item in history])
-        st.dataframe(history_df, use_container_width=True, hide_index=True)
+        show_dataframe(history_df, width="stretch", hide_index=True)
         st.download_button("⬇️ Export prediction history", history_df.to_csv(index=False).encode("utf-8"),
                            "veyro_prediction_history.csv", "text/csv")
         if st.button("Clear session history"):
