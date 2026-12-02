@@ -69,8 +69,10 @@ def test_compare_regression_algorithms_returns_ranked_leaderboard():
     source["sales"] = source["units"] * 3.2 + 15
     leaderboard, result = compare_dataset_models(source, "sales", "regression", ["units", "region"])
     assert len(leaderboard) >= 4
-    assert leaderboard.iloc[0]["MAE"] <= leaderboard.iloc[-1]["MAE"]
+    assert leaderboard.iloc[0]["CV Mean MAE"] <= leaderboard.iloc[-1]["CV Mean MAE"]
     assert result["algorithm"] == leaderboard.iloc[0]["Algorithm"]
+    assert result["cv_folds"] == 5
+    assert result["cv_metric"] == "CV Mean MAE"
     assert result["model"] is not None
 
 
@@ -82,7 +84,9 @@ def test_compare_classification_algorithms_returns_f1_ranked_leaderboard():
     })
     leaderboard, result = compare_dataset_models(source, "churn", "classification", ["visits", "channel"])
     assert len(leaderboard) >= 4
-    assert leaderboard.iloc[0]["F1 (weighted)"] >= leaderboard.iloc[-1]["F1 (weighted)"]
+    assert leaderboard.iloc[0]["CV Mean weighted F1"] >= leaderboard.iloc[-1]["CV Mean weighted F1"]
+    assert result["cv_folds"] == 5
+    assert result["cv_metric"] == "CV Mean weighted F1"
     assert result["confusion_matrix"].shape[0] == len(result["class_labels"])
 
 
@@ -104,3 +108,14 @@ def test_classification_confusion_matrix_and_report_are_available():
     result = train_dataset_model(source, "label", "classification", ["feature"])
     assert result["confusion_matrix"].shape == (2, 2)
     assert result["classification_report"] is not None
+
+
+def test_classification_cross_validation_reduces_folds_for_rare_classes():
+    source = pd.DataFrame({
+        "feature": np.arange(40),
+        "label": ["common"] * 36 + ["rare"] * 4,
+    })
+    _, result = compare_dataset_models(
+        source, "label", "classification", ["feature"], test_size=0.2, cv_folds=5
+    )
+    assert result["cv_folds"] == 3
