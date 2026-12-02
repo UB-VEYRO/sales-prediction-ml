@@ -6,7 +6,7 @@
 [![Tests](https://github.com/UB-VEYRO/sales-prediction-ml/actions/workflows/tests.yml/badge.svg)](https://github.com/UB-VEYRO/sales-prediction-ml/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 
-An end-to-end machine learning project that explores US retail transactions and predicts sales using a tuned Random Forest Regressor. The project includes data cleaning, exploratory analysis, model evaluation, a Streamlit dashboard, automated tests, and a GitHub Actions workflow.
+An interactive multi-dataset machine learning studio. Explore the built-in US Sample Superstore data or upload your own CSV/XLSX dataset, inspect and clean it, build business summaries, and train a dataset-specific Random Forest model for either regression or classification.
 
 ## Project at a glance
 
@@ -19,7 +19,7 @@ An end-to-end machine learning project that explores US retail transactions and 
 | Prediction target | Sales |
 | Model | Tuned Random Forest Regressor |
 | Dashboard | Streamlit |
-| Automated tests | 13 |
+| Supported ML tasks | Regression and classification |
 
 ## Dashboard
 
@@ -29,9 +29,9 @@ The Streamlit application has three sections:
 - **Business Analysis** — explore total sales, profit, quantity sold, and category/region visualizations.
 - **About** — review the project scope, technology stack, and model information.
 
-To view the dashboard locally, follow the setup instructions below and run `streamlit run app.py`.
+To view the dashboard locally, follow the setup instructions below and run `streamlit run multi_dataset_app.py`.
 
-## Model performance
+## Multi-dataset machine learning\n\nThe new multi-dataset studio accepts CSV and XLSX uploads. It cleans blank and duplicate rows, reports missing values, supports interactive exploratory summaries, and trains a separate pipeline for each active dataset. Numeric targets can use regression; categorical targets can use classification. Users choose the target and feature columns. Regression reports MAE, RMSE and R²; classification reports accuracy, weighted precision, weighted recall and weighted F1. Models remain in the active Streamlit session and are not permanently stored.\n\nUploaded data should not contain sensitive or confidential information. Evaluation results describe a fixed hold-out split and are not guaranteed future performance.\n\n## Model performance
 
 The model uses an 80/20 train-test split with `random_state=42`.
 
@@ -179,20 +179,20 @@ Run the test suite:
 python -m pytest tests/ -v
 ```
 
-The current suite contains 13 tests:
+The suite includes legacy Sample Superstore checks and tests for generic data cleaning, regression, classification and prediction.
 
 | Test area | Tests |
 |---|---:|
 | Data cleaning | 4 |
 | Model loading and predictions | 6 |
 | Prediction input handling | 3 |
-| **Total** | **13** |
+
 
 GitHub Actions runs the workflow on pushes and pull requests targeting `main`. It installs dependencies, downloads the source dataset, rebuilds the cleaned data and model, and runs the tests.
 
 ## Generated outputs
 
-The analysis pipeline creates charts and CSV reports, including:
+The original Sample Superstore analysis pipeline creates charts and CSV reports, including:
 
 - Sales by category and region
 - Profit by category
