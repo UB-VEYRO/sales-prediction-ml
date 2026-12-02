@@ -171,6 +171,16 @@ Open [http://localhost:8501](http://localhost:8501).
 python src/predict.py
 ```
 
+## Deploy on Streamlit Community Cloud
+
+1. Push the latest main branch to GitHub.
+2. Sign in to Streamlit Community Cloud and choose Create app.
+3. Select repository UB-VEYRO/sales-prediction-ml, branch main, and main file path multi_dataset_app.py.
+4. Deploy. Dependencies are installed from requirements.txt; the built-in Sample Superstore source is loaded by the app.
+5. To deploy the preserved original dashboard instead, select app.py as the main file.
+
+Uploaded datasets are processed in the active session. Do not upload personal, confidential, or regulated data. Session models can be downloaded but are not automatically persisted.
+
 ## Automated tests
 
 Run the test suite:
