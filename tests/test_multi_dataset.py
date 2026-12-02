@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.multi_dataset import infer_task, inspect_and_clean, make_prediction, train_dataset_model
+from src.multi_dataset import infer_task, inspect_and_clean, make_prediction, remove_selected_columns, train_dataset_model
 
 
 def test_inspect_and_clean_removes_blank_and_duplicate_rows():
@@ -21,6 +21,29 @@ def test_inspect_and_clean_rejects_duplicate_column_names_after_trim():
     source = pd.DataFrame([[1, 2]], columns=["Sales", " Sales "])
     with pytest.raises(ValueError, match="unique"):
         inspect_and_clean(source)
+
+
+def test_remove_selected_columns_preserves_original_and_target():
+    source = pd.DataFrame({
+        "Row ID": [1, 2], "Customer Name": ["A", "B"],
+        "Quantity": [3, 4], "Sales": [30, 40],
+    })
+    active = remove_selected_columns(source, ["Row ID", "Customer Name"], "Sales")
+    assert list(active.columns) == ["Quantity", "Sales"]
+    assert list(source.columns) == ["Row ID", "Customer Name", "Quantity", "Sales"]
+    assert active["Sales"].equals(source["Sales"])
+
+
+def test_remove_selected_columns_rejects_target_removal():
+    source = pd.DataFrame({"feature": [1, 2], "Sales": [10, 20]})
+    with pytest.raises(ValueError, match="target column cannot be removed"):
+        remove_selected_columns(source, ["Sales"], "Sales")
+
+
+def test_remove_selected_columns_rejects_unknown_columns():
+    source = pd.DataFrame({"feature": [1, 2], "Sales": [10, 20]})
+    with pytest.raises(ValueError, match="Unknown columns"):
+        remove_selected_columns(source, ["missing"], "Sales")
 
 
 def test_infer_task_for_numeric_and_categorical_targets():
