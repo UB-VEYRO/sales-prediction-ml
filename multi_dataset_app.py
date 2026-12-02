@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from io import BytesIO
 import hashlib
 
@@ -7,26 +8,39 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src.multi_dataset import infer_task, inspect_and_clean, make_prediction, train_dataset_model
+from src.multi_dataset import (
+    compare_dataset_models, get_feature_importance, infer_task,
+    inspect_and_clean, make_prediction, train_dataset_model,
+)
 
-st.set_page_config(page_title="VEYRO | Multi-Dataset ML Studio", page_icon="📈", layout="wide")
+st.set_page_config(page_title="VEYRO | ML Studio", page_icon="📈", layout="wide")
+
+# Adaptive styling follows the visitor's operating-system/browser theme.
 st.markdown("""
 <style>
-.block-container {max-width: 1440px; padding-top: 2rem;}
-.hero {padding: 1.5rem 1.7rem; border: 1px solid rgba(128,128,128,.2);
-border-radius: 18px; background: linear-gradient(115deg, rgba(224,79,103,.14), rgba(90,110,160,.08));}
-.eyebrow {color:#e04f67; font-size:.78rem; font-weight:750; letter-spacing:.12em;}
+.block-container {max-width: 1480px; padding-top: 1.5rem; padding-bottom: 3rem;}
+.veyro-hero {padding: 1.55rem 1.8rem; border: 1px solid var(--secondary-background-color);
+ border-radius: 20px; background: linear-gradient(115deg, rgba(224,79,103,.15), rgba(90,110,160,.09));}
+.veyro-eyebrow {color: #e04f67; font-size: .76rem; font-weight: 800; letter-spacing: .15em;}
+.veyro-muted {opacity: .72;}
+div[data-testid="stMetric"] {border: 1px solid var(--secondary-background-color); padding: .7rem; border-radius: 12px;}
+@media (prefers-color-scheme: dark) {
+ .veyro-hero {background: linear-gradient(115deg, rgba(224,79,103,.20), rgba(90,110,160,.18));}
+}
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown('<div class="hero"><div class="eyebrow">VEYRO · DATA SCIENCE STUDIO</div><h1>Multi-Dataset Analytics & ML</h1><p>Explore business data, train regression or classification models, and generate predictions from your own datasets.</p></div>', unsafe_allow_html=True)
+st.markdown('<div class="veyro-hero"><div class="veyro-eyebrow">VEYRO · DATA SCIENCE STUDIO</div><h1>Multi-Dataset Analytics & ML</h1><p>Explore data, compare machine-learning algorithms, understand model behaviour, and export useful reports.</p></div>', unsafe_allow_html=True)
+st.caption("Adaptive interface · Supports CSV and XLSX · Regression and classification")
 st.write("")
 
 DEFAULT_DATA_URL = "https://raw.githubusercontent.com/StephDacu/Superstore-Dataset/main/SampleSuperstore.csv"
 
+
 @st.cache_data(show_spinner="Loading Sample Superstore dataset...")
 def load_sample():
     return pd.read_csv(DEFAULT_DATA_URL, encoding="latin1")
+
 
 def read_upload(uploaded):
     content = uploaded.getvalue()
@@ -35,9 +49,65 @@ def read_upload(uploaded):
             return pd.read_csv(BytesIO(content))
         except UnicodeDecodeError:
             return pd.read_csv(BytesIO(content), encoding="latin1")
-    if uploaded.name.lower().endswith((".xlsx")):
+    if uploaded.name.lower().endswith(".xlsx"):
         return pd.read_excel(BytesIO(content))
     raise ValueError("Upload a CSV or Excel file.")
+
+
+def make_pdf_report(dataset_name, result, comparison, importance, history_count):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=17*mm, leftMargin=17*mm,
+                            topMargin=16*mm, bottomMargin=16*mm)
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="VeyroTitle", parent=styles["Title"], textColor=colors.HexColor("#D94B67")))
+    story = [
+        Paragraph("VEYRO · Machine Learning Report", styles["VeyroTitle"]),
+        Paragraph(f"Dataset: {dataset_name}", styles["Normal"]),
+        Paragraph(f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}", styles["Normal"]),
+        Spacer(1, 8),
+        Paragraph("Model summary", styles["Heading2"]),
+    ]
+    rows = [["Item", "Value"], ["Task", result["task"].title()], ["Target", str(result["target"])],
+            ["Algorithm", str(result["algorithm"])], ["Training rows", str(result["train_rows"])],
+            ["Test rows", str(result["test_rows"])]]
+    rows.extend([[str(k), f"{v:.5f}"] for k, v in result["metrics"].items()])
+    table = Table(rows, colWidths=[65*mm, 95*mm])
+    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#30384A")),
+                               ("TEXTCOLOR",(0,0),(-1,0),colors.white),
+                               ("GRID",(0,0),(-1,-1),.4,colors.grey),
+                               ("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.whitesmoke,colors.white]),
+                               ("PADDING",(0,0),(-1,-1),6)]))
+    story.extend([table, Spacer(1, 10)])
+    if comparison is not None and not comparison.empty:
+        story.extend([Paragraph("Algorithm comparison", styles["Heading2"])])
+        comp_rows = [list(comparison.columns)] + comparison.round(5).astype(str).values.tolist()
+        comp_table = Table(comp_rows, repeatRows=1)
+        comp_table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#30384A")),
+                                        ("TEXTCOLOR",(0,0),(-1,0),colors.white),
+                                        ("GRID",(0,0),(-1,-1),.35,colors.grey),
+                                        ("FONTSIZE",(0,0),(-1,-1),8),("PADDING",(0,0),(-1,-1),5)]))
+        story.extend([comp_table, Spacer(1, 10)])
+    if importance is not None and not importance.empty:
+        story.extend([Paragraph("Top feature importance (predictive, not causal)", styles["Heading2"])])
+        imp_rows = [["Feature", "Importance"]] + importance.head(15).round(5).astype(str).values.tolist()
+        imp_table = Table(imp_rows, colWidths=[110*mm, 50*mm])
+        imp_table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#30384A")),
+                                       ("TEXTCOLOR",(0,0),(-1,0),colors.white),
+                                       ("GRID",(0,0),(-1,-1),.35,colors.grey),
+                                       ("FONTSIZE",(0,0),(-1,-1),8),("PADDING",(0,0),(-1,-1),5)]))
+        story.extend([imp_table, Spacer(1, 8)])
+    story.append(Paragraph(f"Saved prediction-history entries in this session: {history_count}", styles["Normal"]))
+    story.append(Spacer(1, 6))
+    story.append(Paragraph("Evaluation describes the selected fixed hold-out split only. It does not guarantee future performance. Feature importance and prediction patterns are not causal explanations.", styles["Italic"]))
+    doc.build(story)
+    return buffer.getvalue()
+
 
 with st.sidebar:
     st.markdown("## 📈 VEYRO")
@@ -47,19 +117,18 @@ with st.sidebar:
     uploaded = None
     if source == "Upload your dataset":
         uploaded = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
-        st.caption("Your uploaded data is processed in this app session. Avoid uploading confidential or personal data.")
+        st.caption("Files are processed in this app session. Avoid confidential or personal data.")
+    st.divider()
+    st.caption("Your interface adapts to your system light/dark appearance.")
 
 try:
     if source == "Sample Superstore":
-        raw_df = load_sample()
-        dataset_label = "Sample Superstore"
+        raw_df, dataset_label = load_sample(), "Sample Superstore"
     elif uploaded is not None:
-        raw_df = read_upload(uploaded)
-        dataset_label = uploaded.name
+        raw_df, dataset_label = read_upload(uploaded), uploaded.name
     else:
         st.info("Upload a CSV or Excel file from the sidebar, or choose Sample Superstore.")
         st.stop()
-
     df, cleaning_report = inspect_and_clean(raw_df)
 except Exception as exc:
     st.error(f"Could not load this dataset: {exc}")
@@ -67,165 +136,270 @@ except Exception as exc:
 
 dataset_id = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
 st.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
-overview_tab, analysis_tab, training_tab, prediction_tab, about_tab = st.tabs(
-    ["🗂️ Data overview", "📊 Business analysis", "🧠 Model training", "🔮 Prediction", "ℹ️ About"]
+
+# Session state is deliberately scoped to this browser session; no model is persisted.
+st.session_state.setdefault("veyro_model_result", None)
+st.session_state.setdefault("veyro_model_dataset", None)
+st.session_state.setdefault("veyro_model_comparison", None)
+st.session_state.setdefault("veyro_history", [])
+st.session_state.setdefault("veyro_last_prediction", None)
+
+overview_tab, analysis_tab, training_tab, explain_tab, prediction_tab, reports_tab, history_tab, about_tab = st.tabs(
+    ["🗂️ Overview", "📊 Explore", "🧠 Train & Compare", "🔍 Explainability",
+     "🔮 Predict", "📄 Reports", "🕘 History", "ℹ️ About"]
 )
 
 with overview_tab:
     st.subheader("Dataset health and structure")
-    metric_cols = st.columns(5)
-    metric_cols[0].metric("Rows", f"{len(df):,}")
-    metric_cols[1].metric("Columns", f"{len(df.columns):,}")
-    metric_cols[2].metric("Duplicates removed", f"{cleaning_report['duplicates_removed']:,}")
-    metric_cols[3].metric("Blank rows removed", f"{cleaning_report['empty_rows_removed']:,}")
-    metric_cols[4].metric("Missing cells", f"{cleaning_report['missing_cells']:,}")
-    st.markdown("#### Column profile")
+    metrics = st.columns(5)
+    metrics[0].metric("Rows", f"{len(df):,}")
+    metrics[1].metric("Columns", f"{len(df.columns):,}")
+    metrics[2].metric("Duplicates removed", f"{cleaning_report['duplicates_removed']:,}")
+    metrics[3].metric("Blank rows removed", f"{cleaning_report['empty_rows_removed']:,}")
+    metrics[4].metric("Missing cells", f"{cleaning_report['missing_cells']:,}")
     profile = pd.DataFrame({
-        "Column": df.columns,
-        "Data type": [str(dtype) for dtype in df.dtypes],
-        "Missing values": [int(df[column].isna().sum()) for column in df.columns],
-        "Unique values": [int(df[column].nunique(dropna=True)) for column in df.columns],
+        "Column": df.columns, "Data type": [str(x) for x in df.dtypes],
+        "Missing": [int(df[c].isna().sum()) for c in df.columns],
+        "Unique": [int(df[c].nunique(dropna=True)) for c in df.columns],
     })
     st.dataframe(profile, use_container_width=True, hide_index=True)
-    with st.expander("Preview cleaned data"):
-        st.dataframe(df.head(100), use_container_width=True)
-    st.download_button("⬇️ Download cleaned dataset", df.to_csv(index=False).encode("utf-8"),
-                       file_name="veyro_cleaned_dataset.csv", mime="text/csv")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("#### Missing values by column")
+        missing = profile.set_index("Column")["Missing"]
+        st.bar_chart(missing[missing > 0] if (missing > 0).any() else pd.Series({"No missing values": 0}))
+    with right:
+        st.markdown("#### Numeric summary")
+        if not df.select_dtypes(include=np.number).empty:
+            st.dataframe(df.describe().transpose(), use_container_width=True)
+        else:
+            st.info("No numeric columns in this dataset.")
+    with st.expander("Preview cleaned dataset"):
+        st.dataframe(df.head(200), use_container_width=True)
+    st.download_button("⬇️ Download cleaned CSV", df.to_csv(index=False).encode("utf-8"),
+                       "veyro_cleaned_dataset.csv", "text/csv")
 
 with analysis_tab:
-    st.subheader("Exploratory business analysis")
+    st.subheader("Exploratory data analysis")
     numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
     categorical_cols = df.select_dtypes(exclude=np.number).columns.tolist()
-    if not numeric_cols:
-        st.warning("No numeric columns found. Descriptive charts need at least one numeric column.")
-    else:
+    if numeric_cols:
         measure = st.selectbox("Numeric measure", numeric_cols, key="analysis_measure")
-        group_options = ["(No grouping)"] + categorical_cols
-        group_by = st.selectbox("Group by", group_options, key="analysis_group")
-        valid_measure = pd.to_numeric(df[measure], errors="coerce").dropna()
+        groups = ["(No grouping)"] + categorical_cols
+        group_by = st.selectbox("Group by", groups, key="analysis_group")
+        series = pd.to_numeric(df[measure], errors="coerce").dropna()
         kpis = st.columns(4)
-        kpis[0].metric("Total", f"{valid_measure.sum():,.2f}")
-        kpis[1].metric("Average", f"{valid_measure.mean():,.2f}")
-        kpis[2].metric("Median", f"{valid_measure.median():,.2f}")
-        kpis[3].metric("Records", f"{len(valid_measure):,}")
+        kpis[0].metric("Total", f"{series.sum():,.2f}")
+        kpis[1].metric("Mean", f"{series.mean():,.2f}")
+        kpis[2].metric("Median", f"{series.median():,.2f}")
+        kpis[3].metric("Valid records", f"{len(series):,}")
         if group_by != "(No grouping)":
-            grouped = df.groupby(group_by, dropna=False)[measure].agg(["sum", "mean", "count"]).sort_values("sum", ascending=False).head(20)
-            chart_left, chart_right = st.columns(2)
-            with chart_left:
-                st.markdown(f"#### {measure} by {group_by}")
+            grouped = df.groupby(group_by, dropna=False)[measure].agg(["sum", "mean", "count"]).sort_values("sum", ascending=False).head(25)
+            a, b = st.columns(2)
+            with a:
+                st.markdown(f"**{measure} total by {group_by}**")
                 st.bar_chart(grouped["sum"])
-            with chart_right:
-                st.markdown("#### Average by group")
+            with b:
+                st.markdown(f"**{measure} average by {group_by}**")
                 st.bar_chart(grouped["mean"])
             st.dataframe(grouped.reset_index(), use_container_width=True, hide_index=True)
         else:
-            st.bar_chart(valid_measure.reset_index(drop=True))
+            st.line_chart(series.reset_index(drop=True))
         if categorical_cols:
-            filter_col = st.selectbox("Optional category filter", ["(None)"] + categorical_cols)
+            filter_col = st.selectbox("Filter category", ["(None)"] + categorical_cols)
             if filter_col != "(None)":
-                values = sorted(df[filter_col].dropna().astype(str).unique().tolist())
-                selected = st.multiselect(f"Filter {filter_col}", values, default=values)
-                filtered = df[df[filter_col].astype(str).isin(selected)]
-                st.caption(f"{len(filtered):,} of {len(df):,} records")
-                st.dataframe(filtered.head(100), use_container_width=True)
-                st.download_button("⬇️ Download filtered data", filtered.to_csv(index=False).encode("utf-8"),
-                                   file_name="veyro_filtered_data.csv", mime="text/csv")
+                options = sorted(df[filter_col].dropna().astype(str).unique().tolist())
+                chosen = st.multiselect(f"Select {filter_col}", options, default=options)
+                filtered = df[df[filter_col].astype(str).isin(chosen)]
+                st.caption(f"{len(filtered):,} / {len(df):,} rows")
+                st.dataframe(filtered.head(150), use_container_width=True)
+                st.download_button("⬇️ Export filtered rows", filtered.to_csv(index=False).encode("utf-8"),
+                                   "veyro_filtered_data.csv", "text/csv")
+    else:
+        st.warning("Business charts need at least one numeric column.")
+    if len(numeric_cols) >= 2:
+        st.markdown("#### Numeric correlation")
+        corr = df[numeric_cols].corr(numeric_only=True)
+        st.dataframe(corr.style.format("{:.2f}"), use_container_width=True)
+        st.bar_chart(corr.abs().where(np.triu(np.ones(corr.shape), k=1).astype(bool)).stack().sort_values(ascending=False).head(15))
 
 with training_tab:
-    st.subheader("Train a model for the active dataset")
-    st.caption("Choose regression for a numeric target or classification for a category/label target.")
+    st.subheader("Train and compare algorithms")
+    st.caption("All candidate models use the same hold-out split to make the comparison fair.")
     target = st.selectbox("Target column", df.columns.tolist(), key="ml_target")
-    suggested_task = infer_task(df[target])
-    task_choice = st.radio("Problem type", ["Regression", "Classification"],
-                           index=0 if suggested_task == "regression" else 1, horizontal=True)
-    task = task_choice.lower()
-    feature_options = [column for column in df.columns if column != target]
-    default_features = feature_options
-    features = st.multiselect("Input features", feature_options, default=default_features)
-    test_fraction = st.slider("Test data proportion", 0.1, 0.4, 0.2, 0.05)
-    if st.button("🚀 Train model", type="primary", use_container_width=True):
+    suggested = infer_task(df[target])
+    task = st.radio("Problem type", ["Regression", "Classification"],
+                    index=0 if suggested == "regression" else 1, horizontal=True).lower()
+    feature_options = [c for c in df.columns if c != target]
+    features = st.multiselect("Input features", feature_options, default=feature_options)
+    test_fraction = st.slider("Test data proportion", .1, .4, .2, .05)
+    train_col, compare_col = st.columns(2)
+    with train_col:
+        train_clicked = st.button("🚀 Train selected model", type="primary", use_container_width=True)
+    with compare_col:
+        compare_clicked = st.button("⚖️ Compare all algorithms", use_container_width=True)
+    if train_clicked or compare_clicked:
         try:
-            with st.spinner("Preparing data and training the model..."):
-                result = train_dataset_model(df, target, task, features, test_fraction)
-            st.session_state["veyro_model_result"] = result
-            st.session_state["veyro_model_dataset"] = dataset_id
-            st.success("Model trained successfully.")
+            with st.spinner("Preparing data and fitting models..."):
+                comparison = None
+                if compare_clicked:
+                    comparison, result = compare_dataset_models(df, target, task, features, test_fraction)
+                else:
+                    result = train_dataset_model(df, target, task, features, test_fraction)
+                result["dataset_id"] = dataset_id
+                result["dataset_name"] = dataset_label
+                result["trained_at"] = datetime.now(timezone.utc).isoformat()
+                st.session_state["veyro_model_result"] = result
+                st.session_state["veyro_model_dataset"] = dataset_id
+                st.session_state["veyro_model_comparison"] = comparison
+                st.success(f"{result['algorithm']} trained successfully.")
         except Exception as exc:
-            st.error(f"Model training failed: {exc}")
-
+            st.error(f"Training failed: {exc}")
     result = st.session_state.get("veyro_model_result")
     if result and st.session_state.get("veyro_model_dataset") == dataset_id:
-        st.markdown("#### Hold-out evaluation")
-        st.caption(f"Training rows: {result['train_rows']:,} · Test rows: {result['test_rows']:,} · Target-missing rows excluded: {result['dropped_target_rows']:,}")
+        st.markdown(f"#### {result['algorithm']} · hold-out evaluation")
+        st.caption(f"{result['train_rows']:,} training rows · {result['test_rows']:,} test rows · {result['dropped_target_rows']:,} rows excluded for missing/invalid target")
         metric_cols = st.columns(len(result["metrics"]))
-        for column, (metric_name, metric_value) in zip(metric_cols, result["metrics"].items()):
-            column.metric(metric_name, f"{metric_value:.4f}")
-        comparison = pd.DataFrame({"Actual": result["actual"], "Predicted": result["predicted"]})
-        if task == "regression":
-            st.scatter_chart(comparison, x="Actual", y="Predicted", use_container_width=True)
-            st.bar_chart((comparison["Actual"] - comparison["Predicted"]).rename("Prediction error"))
+        for col, (name, value) in zip(metric_cols, result["metrics"].items()):
+            col.metric(name, f"{value:.4f}")
+        comparison_table = st.session_state.get("veyro_model_comparison")
+        if comparison_table is not None:
+            st.markdown("#### Algorithm leaderboard")
+            st.dataframe(comparison_table, use_container_width=True, hide_index=True)
+            score_name = "MAE" if task == "regression" else "F1 (weighted)"
+            st.caption(f"Best model selected by {'lowest' if task == 'regression' else 'highest'} {score_name} on this hold-out split.")
+
+with explain_tab:
+    result = st.session_state.get("veyro_model_result")
+    if not result or result.get("dataset_id") != dataset_id:
+        st.info("Train a model for the active dataset first.")
+    else:
+        st.subheader("Understand model behaviour")
+        importance = get_feature_importance(result)
+        if not importance.empty:
+            st.markdown("#### Feature importance / coefficient magnitude")
+            st.bar_chart(importance.set_index("Feature")["Importance"])
+            st.dataframe(importance, use_container_width=True, hide_index=True)
         else:
-            st.dataframe(comparison, use_container_width=True, hide_index=True)
-            st.markdown("#### Classification report")
+            st.info("This estimator does not expose built-in feature importance.")
+        if result["task"] == "classification":
+            st.markdown("#### Confusion matrix")
+            matrix = pd.DataFrame(result["confusion_matrix"],
+                                  index=[f"Actual {x}" for x in result["class_labels"]],
+                                  columns=[f"Predicted {x}" for x in result["class_labels"]])
+            st.dataframe(matrix, use_container_width=True)
+            st.markdown("#### Per-class report")
             st.dataframe(pd.DataFrame(result["classification_report"]).transpose(),
                          use_container_width=True)
-        st.info("Evaluation describes this fixed hold-out split only. It is not a guarantee of future performance; predictive patterns do not establish causation.")
+        else:
+            st.markdown("#### Actual vs predicted")
+            scatter = pd.DataFrame({"Actual": result["actual"], "Predicted": result["predicted"]})
+            st.scatter_chart(scatter, x="Actual", y="Predicted", use_container_width=True)
+            residuals = scatter["Actual"] - scatter["Predicted"]
+            st.markdown("#### Residual distribution")
+            st.bar_chart(residuals.reset_index(drop=True))
+        st.warning("Feature importance and coefficient magnitude describe model behaviour, not causation. They can be affected by correlated features, encoding, and sample composition.")
 
 with prediction_tab:
     result = st.session_state.get("veyro_model_result")
-    if not result or st.session_state.get("veyro_model_dataset") != dataset_id:
-        st.info("Train a model for this dataset in the Model Training tab before making predictions.")
+    if not result or result.get("dataset_id") != dataset_id:
+        st.info("Train a model for the active dataset before generating predictions.")
     else:
         st.subheader(f"Predict {result['target']}")
-        input_values = {}
-        with st.form("dynamic_prediction_form"):
-            columns = st.columns(2)
-            for index, feature in enumerate(result["features"]):
+        inputs = {}
+        with st.form("veyro_prediction_form"):
+            cols = st.columns(2)
+            for i, feature in enumerate(result["features"]):
                 series = df[feature]
-                with columns[index % 2]:
+                with cols[i % 2]:
                     if pd.api.types.is_numeric_dtype(series):
-                        median = pd.to_numeric(series, errors="coerce").median()
-                        minimum = float(pd.to_numeric(series, errors="coerce").min())
-                        maximum = float(pd.to_numeric(series, errors="coerce").max())
-                        default = float(median) if pd.notna(median) else 0.0
-                        if minimum == maximum:
-                            input_values[feature] = st.number_input(feature, value=default)
+                        clean = pd.to_numeric(series, errors="coerce").dropna()
+                        default = float(clean.median()) if not clean.empty else 0.0
+                        low = float(clean.min()) if not clean.empty else default - 1
+                        high = float(clean.max()) if not clean.empty else default + 1
+                        if not np.isfinite(low) or not np.isfinite(high):
+                            low, high = default - 1, default + 1
+                        if low == high:
+                            inputs[feature] = st.number_input(feature, value=default)
                         else:
-                            input_values[feature] = st.number_input(
-                                feature, min_value=minimum, max_value=maximum, value=min(max(default, minimum), maximum)
-                            )
+                            inputs[feature] = st.number_input(feature, min_value=low, max_value=high,
+                                                              value=min(max(default, low), high))
                     else:
-                        options = series.dropna().astype(str).unique().tolist()
-                        options = sorted(options)
-                        input_values[feature] = st.selectbox(feature, options) if options else st.text_input(feature)
-            predict_clicked = st.form_submit_button("✨ Generate prediction", type="primary")
-        if predict_clicked:
+                        options = sorted(series.dropna().astype(str).unique().tolist())
+                        inputs[feature] = st.selectbox(feature, options) if options else st.text_input(feature)
+            submitted = st.form_submit_button("✨ Generate prediction", type="primary")
+        if submitted:
             try:
-                prediction = make_prediction(result["model"], input_values)
-                st.session_state["veyro_last_prediction"] = {
-                    "dataset": dataset_id, "dataset_name": dataset_label, "target": result["target"],
-                    "prediction": str(prediction), "inputs": input_values.copy(),
-                }
+                prediction = make_prediction(result["model"], inputs)
+                entry = {"time": datetime.now(timezone.utc).isoformat(), "dataset": dataset_label,
+                         "dataset_id": dataset_id, "task": result["task"], "target": result["target"],
+                         "algorithm": result["algorithm"], "prediction": str(prediction),
+                         "inputs": {k: str(v) for k, v in inputs.items()}}
+                st.session_state["veyro_history"].append(entry)
+                st.session_state["veyro_last_prediction"] = entry
             except Exception as exc:
                 st.error(f"Prediction failed: {exc}")
-        last_prediction = st.session_state.get("veyro_last_prediction")
-        if last_prediction and last_prediction["dataset"] == dataset_id:
-            st.success(f"Predicted {last_prediction['target']}: {last_prediction['prediction']}")
+        last = st.session_state.get("veyro_last_prediction")
+        if last and last.get("dataset_id") == dataset_id:
+            st.success(f"Predicted {last['target']}: {last['prediction']}")
+
+with reports_tab:
+    result = st.session_state.get("veyro_model_result")
+    if not result or result.get("dataset_id") != dataset_id:
+        st.info("Train a model for this dataset to create a report.")
+    else:
+        st.subheader("Export project and model reports")
+        importance = get_feature_importance(result)
+        comparison = st.session_state.get("veyro_model_comparison")
+        report_rows = [{"Metric": k, "Value": v} for k, v in result["metrics"].items()]
+        report_rows.extend([{"Metric": "Task", "Value": result["task"]},
+                            {"Metric": "Target", "Value": result["target"]},
+                            {"Metric": "Algorithm", "Value": result["algorithm"]}])
+        report_df = pd.DataFrame(report_rows)
+        c1, c2 = st.columns(2)
+        with c1:
+            st.download_button("⬇️ Download metrics CSV", report_df.to_csv(index=False).encode("utf-8"),
+                               "veyro_model_metrics.csv", "text/csv", use_container_width=True)
+        with c2:
+            pdf_bytes = make_pdf_report(dataset_label, result, comparison, importance,
+                                        len(st.session_state["veyro_history"]))
+            st.download_button("📄 Download PDF report", pdf_bytes, "veyro_model_report.pdf",
+                               "application/pdf", use_container_width=True)
+        if comparison is not None:
+            st.download_button("⬇️ Download comparison CSV", comparison.to_csv(index=False).encode("utf-8"),
+                               "veyro_algorithm_comparison.csv", "text/csv")
+        if not importance.empty:
+            st.download_button("⬇️ Download feature analysis CSV", importance.to_csv(index=False).encode("utf-8"),
+                               "veyro_feature_importance.csv", "text/csv")
+        st.caption("Reports contain hold-out evaluation results and a non-causality disclaimer.")
+
+with history_tab:
+    st.subheader("Prediction history")
+    history = st.session_state.get("veyro_history", [])
+    if history:
+        history_df = pd.DataFrame([{k: v for k, v in item.items() if k != "inputs"} for item in history])
+        st.dataframe(history_df, use_container_width=True, hide_index=True)
+        st.download_button("⬇️ Export prediction history", history_df.to_csv(index=False).encode("utf-8"),
+                           "veyro_prediction_history.csv", "text/csv")
+        if st.button("Clear session history"):
+            st.session_state["veyro_history"] = []
+            st.rerun()
+    else:
+        st.info("Predictions made in this browser session will appear here.")
+    st.caption("History is temporary and clears when the Streamlit session ends.")
 
 with about_tab:
-    st.subheader("About VEYRO Multi-Dataset ML Studio")
+    st.subheader("About VEYRO")
     st.markdown("""
-    This application supports exploratory analysis and supervised machine learning
-    on a built-in retail dataset or a user-uploaded CSV/Excel dataset.
+    **VEYRO Multi-Dataset Analytics & ML Studio** is an educational portfolio application.
 
-    **Supported tasks**
-    - Regression: predict numeric outcomes such as sales, revenue or price.
-    - Classification: predict labels such as churn categories or customer segments.
+    - **Data:** built-in Sample Superstore or uploaded CSV/XLSX
+    - **Analytics:** dataset profile, missing values, descriptive statistics, filters and correlations
+    - **Machine learning:** regression and classification pipelines with algorithm comparison
+    - **Explainability:** feature importance, linear coefficient magnitude, confusion matrix and residual/actual-predicted views
+    - **Reports:** CSV exports and a PDF model report
+    - **History:** session-only prediction log
 
-    **Responsible interpretation**
-    - Metrics describe the selected hold-out split, not guaranteed future performance.
-    - Feature importance and prediction patterns are not causal explanations.
-    - Model quality depends on data quality, feature selection and representativeness.
-    - Uploaded files are handled in the active app session; this prototype does not provide persistent private storage.
+    **Responsible use:** hold-out scores are not guarantees of future performance. Feature importance is not causal evidence. Uploaded data and model history are not persistently stored by this prototype.
     """)
-    st.caption("VEYRO · Built with Python, Pandas, Scikit-learn and Streamlit")
+    st.caption("Python · Pandas · Scikit-learn · Streamlit · ReportLab")
