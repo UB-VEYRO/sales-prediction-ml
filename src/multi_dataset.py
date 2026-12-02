@@ -47,6 +47,20 @@ def inspect_and_clean(data: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]
     return df, report
 
 
+def remove_selected_columns(data: pd.DataFrame, columns_to_remove: list[str] | None,
+                           target: str) -> pd.DataFrame:
+    """Return a copy without selected columns while always preserving the target."""
+    if target not in data.columns:
+        raise ValueError("Choose a valid target column to preserve.")
+    requested = list(dict.fromkeys(columns_to_remove or []))
+    unknown = [column for column in requested if column not in data.columns]
+    if unknown:
+        raise ValueError(f"Unknown columns selected for removal: {unknown}")
+    if target in requested:
+        raise ValueError("The selected target column cannot be removed.")
+    return data.drop(columns=requested).copy()
+
+
 def infer_task(target: pd.Series) -> str:
     non_null = target.dropna()
     if non_null.empty:
