@@ -33,7 +33,7 @@ def inspect_and_clean(data: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]
         raise ValueError("Column names cannot be blank.")
     if df.columns.duplicated().any():
         raise ValueError("Column names must be unique after trimming whitespace.")
-    df = df.replace(r"^\\s*$", np.nan, regex=True)
+    df = df.replace(r"^\s*$", np.nan, regex=True)
     blank_rows = int(df.isna().all(axis=1).sum())
     df = df.dropna(how="all")
     duplicate_rows = int(df.duplicated().sum())
