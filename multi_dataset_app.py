@@ -11,7 +11,7 @@ import streamlit as st
 from src.multi_dataset import (
     compare_dataset_models, get_feature_importance, infer_task,
     inspect_and_clean, make_prediction, make_display_safe, outlier_summary,
-    remove_selected_columns, train_dataset_model,
+    remove_selected_columns, train_dataset_model, tune_dataset_model,
 )
 
 st.set_page_config(page_title="VEYRO | ML Studio", page_icon="📈", layout="wide")
@@ -293,17 +293,21 @@ with training_tab:
     test_fraction = st.slider("Test data proportion", .1, .4, .2, .05)
     cv_folds = st.slider("Cross-validation folds (algorithm comparison)", 2, 5, 5, 1,
                          help="The number of folds is automatically reduced if a classification class has too few training rows.")
-    train_col, compare_col = st.columns(2)
+    train_col, compare_col, tune_col = st.columns(3)
     with train_col:
         train_clicked = st.button("🚀 Train selected model", type="primary", width="stretch")
     with compare_col:
         compare_clicked = st.button("⚖️ Compare all algorithms", width="stretch")
-    if train_clicked or compare_clicked:
+    with tune_col:
+        tune_clicked = st.button("🎯 Tune Random Forest", width="stretch")
+    if train_clicked or compare_clicked or tune_clicked:
         try:
             with st.spinner("Preparing data and fitting models..."):
                 comparison = None
                 if compare_clicked:
                     comparison, result = compare_dataset_models(df, target, task, features, test_fraction, cv_folds=cv_folds)
+                elif tune_clicked:
+                    result = tune_dataset_model(df, target, task, features, test_fraction, cv_folds=cv_folds)
                 else:
                     result = train_dataset_model(df, target, task, features, test_fraction)
                 result["dataset_id"] = dataset_id
@@ -322,6 +326,10 @@ with training_tab:
         metric_cols = st.columns(len(result["metrics"]))
         for col, (name, value) in zip(metric_cols, result["metrics"].items()):
             col.metric(name, f"{value:.4f}")
+        if result.get("best_params"):
+            st.markdown("#### Best hyperparameters")
+            st.json(result["best_params"])
+            st.caption(f"Selected from {result['tuning_iterations']} randomized configurations using {result['cv_folds']}-fold training-only cross-validation.")
         comparison_table = st.session_state.get("veyro_model_comparison")
         if comparison_table is not None:
             st.markdown("#### Algorithm leaderboard")
