@@ -142,3 +142,23 @@ def test_classification_cross_validation_reduces_folds_for_rare_classes():
         source, "label", "classification", ["feature"], test_size=0.2, cv_folds=5
     )
     assert result["cv_folds"] == 3
+
+
+from src.multi_dataset import make_display_safe, outlier_summary
+
+
+def test_make_display_safe_normalizes_mixed_object_columns_without_mutating_source():
+    source = pd.DataFrame({"StockCode": ["A1", 123, None], "Sales": [10, 20, 30]})
+    display = make_display_safe(source)
+    assert str(display["StockCode"].dtype) == "string"
+    assert display["StockCode"].iloc[1] == "123"
+    assert source["StockCode"].iloc[1] == 123
+    assert pd.api.types.is_numeric_dtype(display["Sales"])
+
+
+def test_outlier_summary_detects_iqr_outliers_without_mutating_data():
+    source = pd.DataFrame({"amount": [1, 2, 2, 3, 4, 1000], "group": ["a"] * 6})
+    summary = outlier_summary(source)
+    assert summary.loc[0, "Column"] == "amount"
+    assert summary.loc[0, "Outliers"] == 1
+    assert source["amount"].iloc[-1] == 1000
