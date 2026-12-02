@@ -7,9 +7,8 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import (
-    ExtraTreesClassifier, ExtraTreesRegressor, RandomForestClassifier,
-    RandomForestRegressor, HistGradientBoostingClassifier,
-    HistGradientBoostingRegressor,
+    AdaBoostClassifier, AdaBoostRegressor, ExtraTreesClassifier,
+    ExtraTreesRegressor, RandomForestClassifier, RandomForestRegressor,
 )
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
@@ -69,7 +68,10 @@ def _prepare_xy(data: pd.DataFrame, target: str, task: str, features: list[str] 
         raise ValueError("Select at least one feature column.")
     working = data[selected + [target]].copy().dropna(subset=[target])
     if task == "regression":
-        working[target] = pd.to_numeric(working[target], errors="coerce")
+        numeric_target = pd.to_numeric(working[target], errors="coerce")
+        if numeric_target.notna().sum() == 0:
+            raise ValueError("Regression target must be numeric.")
+        working[target] = numeric_target
         working = working.dropna(subset=[target])
     else:
         working[target] = working[target].astype(str)
