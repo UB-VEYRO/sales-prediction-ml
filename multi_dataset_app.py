@@ -10,7 +10,7 @@ import streamlit as st
 
 from src.multi_dataset import (
     compare_dataset_models, get_feature_importance, infer_task,
-    inspect_and_clean, make_prediction, train_dataset_model,
+    inspect_and_clean, make_prediction, remove_selected_columns, train_dataset_model,
 )
 
 st.set_page_config(page_title="VEYRO | ML Studio", page_icon="📈", layout="wide")
@@ -129,10 +129,45 @@ try:
     else:
         st.info("Upload a CSV or Excel file from the sidebar, or choose Sample Superstore.")
         st.stop()
-    df, cleaning_report = inspect_and_clean(raw_df)
+    cleaned_df, cleaning_report = inspect_and_clean(raw_df)
 except Exception as exc:
     st.error(f"Could not load this dataset: {exc}")
     st.stop()
+
+base_dataset_id = hashlib.sha256(
+    pd.util.hash_pandas_object(cleaned_df, index=True).values.tobytes()
+).hexdigest()
+default_target = "Sales" if "Sales" in cleaned_df.columns else cleaned_df.columns[0]
+st.subheader("🧹 Dataset preparation")
+st.caption("Choose the prediction target and remove columns you do not need. The original cleaned dataset remains unchanged.")
+prep_target = st.selectbox(
+    "Target column to preserve",
+    cleaned_df.columns.tolist(),
+    index=cleaned_df.columns.get_loc(default_target),
+    key=f"veyro_target_{base_dataset_id}",
+    help="This column is protected and cannot be removed.",
+)
+suggested_remove = [
+    column for column in ["Row ID", "Order ID", "Customer ID", "Customer Name"]
+    if column in cleaned_df.columns and column != prep_target
+]
+remove_options = [column for column in cleaned_df.columns if column != prep_target]
+columns_to_remove = st.multiselect(
+    "Unwanted columns to remove",
+    options=remove_options,
+    default=suggested_remove,
+    key=f"veyro_remove_{base_dataset_id}_{prep_target}",
+    help="Selected columns are excluded from analytics, training, predictions and reports. The source file is not modified.",
+)
+df = remove_selected_columns(cleaned_df, columns_to_remove, prep_target)
+if columns_to_remove:
+    st.info(f"Excluded {len(columns_to_remove)} column(s): {', '.join(columns_to_remove)}. Target '{prep_target}' is protected.")
+else:
+    st.success("No columns selected for removal. All cleaned columns are active.")
+with st.expander("Preview original cleaned data (before column removal)"):
+    st.dataframe(cleaned_df.head(100), use_container_width=True, hide_index=True)
+with st.expander("Preview active data (after column removal)"):
+    st.dataframe(df.head(100), use_container_width=True, hide_index=True)
 
 dataset_id = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
 st.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
@@ -238,7 +273,8 @@ with analysis_tab:
 with training_tab:
     st.subheader("Train and compare algorithms")
     st.caption("Algorithms are selected using cross-validation on training data; the hold-out test set is reserved for final evaluation.")
-    target = st.selectbox("Target column", df.columns.tolist(), key="ml_target")
+    target = prep_target
+    st.caption(f"Protected target column: **{target}**")
     suggested = infer_task(df[target])
     task = st.radio("Problem type", ["Regression", "Classification"],
                     index=0 if suggested == "regression" else 1, horizontal=True).lower()
