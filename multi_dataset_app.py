@@ -237,7 +237,7 @@ with analysis_tab:
 
 with training_tab:
     st.subheader("Train and compare algorithms")
-    st.caption("All candidate models use the same hold-out split to make the comparison fair.")
+    st.caption("Algorithms are selected using cross-validation on training data; the hold-out test set is reserved for final evaluation.")
     target = st.selectbox("Target column", df.columns.tolist(), key="ml_target")
     suggested = infer_task(df[target])
     task = st.radio("Problem type", ["Regression", "Classification"],
@@ -245,6 +245,8 @@ with training_tab:
     feature_options = [c for c in df.columns if c != target]
     features = st.multiselect("Input features", feature_options, default=feature_options)
     test_fraction = st.slider("Test data proportion", .1, .4, .2, .05)
+    cv_folds = st.slider("Cross-validation folds (algorithm comparison)", 2, 5, 5, 1,
+                         help="The number of folds is automatically reduced if a classification class has too few training rows.")
     train_col, compare_col = st.columns(2)
     with train_col:
         train_clicked = st.button("🚀 Train selected model", type="primary", use_container_width=True)
@@ -255,7 +257,7 @@ with training_tab:
             with st.spinner("Preparing data and fitting models..."):
                 comparison = None
                 if compare_clicked:
-                    comparison, result = compare_dataset_models(df, target, task, features, test_fraction)
+                    comparison, result = compare_dataset_models(df, target, task, features, test_fraction, cv_folds=cv_folds)
                 else:
                     result = train_dataset_model(df, target, task, features, test_fraction)
                 result["dataset_id"] = dataset_id
