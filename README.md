@@ -31,7 +31,7 @@ The repository preserves the original `app.py` dashboard and adds `multi_dataset
 
 To launch the expanded studio, run `streamlit run multi_dataset_app.py`. To launch the preserved original dashboard, run `streamlit run app.py`.
 
-## Multi-dataset machine learning\n\nThe new multi-dataset studio accepts CSV and XLSX uploads. It cleans blank and duplicate rows, reports missing values, supports interactive exploratory summaries, and trains a separate pipeline for each active dataset. Numeric targets can use regression; categorical targets can use classification. Users choose the target and feature columns. Regression reports MAE, RMSE and R²; classification reports accuracy, weighted precision, weighted recall and weighted F1. Models remain in the active Streamlit session and are not permanently stored.\n\nUploaded data should not contain sensitive or confidential information. Evaluation results describe a fixed hold-out split and are not guaranteed future performance.\n\n## Model performance
+## Multi-dataset machine learning\n\nThe new multi-dataset studio accepts CSV and XLSX uploads. It cleans blank and duplicate rows, reports missing values, supports interactive exploratory summaries, and trains a separate pipeline for each active dataset. Numeric targets can use regression; categorical targets can use classification. Users choose the target and feature columns. Algorithm comparison uses cross-validation on the training partition (up to five folds) to select a model; the separate hold-out test partition is used only for final evaluation. Regression reports cross-validation MAE plus hold-out MAE, RMSE and R²; classification reports cross-validation weighted F1 plus hold-out accuracy, weighted precision, weighted recall and weighted F1. Models remain in the active Streamlit session and are not permanently stored.\n\nUploaded data should not contain sensitive or confidential information. Evaluation results describe a fixed hold-out split and are not guaranteed future performance.\n\n## Model performance
 
 The model uses an 80/20 train-test split with `random_state=42`.
 
@@ -211,7 +211,7 @@ The original Sample Superstore analysis pipeline creates charts and CSV reports,
 ## Future improvements
 
 - Add richer transaction-level and time-based features if suitable data becomes available.
-- Compare additional regression algorithms and validate with cross-validation.
+- Add repeated cross-validation and broader hyperparameter tuning.
 - Improve prediction uncertainty and error analysis.
 - Add dashboard filters and clearer model diagnostics.
 - Deploy the Streamlit application.
