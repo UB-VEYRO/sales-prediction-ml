@@ -162,3 +162,21 @@ def test_outlier_summary_detects_iqr_outliers_without_mutating_data():
     assert summary.loc[0, "Column"] == "amount"
     assert summary.loc[0, "Outliers"] == 1
     assert source["amount"].iloc[-1] == 1000
+
+
+
+from src.multi_dataset import tune_dataset_model
+
+
+def test_random_forest_tuning_uses_training_cross_validation():
+    source = pd.DataFrame({"units": np.arange(70), "region": ["N", "S"] * 35})
+    source["sales"] = source["units"] * 4.5 + 10
+    result = tune_dataset_model(
+        source, "sales", "regression", ["units", "region"],
+        cv_folds=3, n_iter=2
+    )
+    assert result["algorithm"] == "Tuned Random Forest"
+    assert result["cv_folds"] == 3
+    assert result["cv_metric"] == "CV MAE"
+    assert result["tuning_iterations"] == 2
+    assert result["metrics"]["MAE"] >= 0
