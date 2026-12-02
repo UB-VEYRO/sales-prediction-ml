@@ -59,3 +59,48 @@ def test_regression_rejects_non_numeric_target():
     source = pd.DataFrame({"feature": range(12), "label": ["A"] * 12})
     with pytest.raises(ValueError, match="numeric"):
         train_dataset_model(source, "label", "regression", ["feature"])
+
+
+from src.multi_dataset import compare_dataset_models, get_feature_importance
+
+
+def test_compare_regression_algorithms_returns_ranked_leaderboard():
+    source = pd.DataFrame({"units": np.arange(80), "region": ["N", "S"] * 40})
+    source["sales"] = source["units"] * 3.2 + 15
+    leaderboard, result = compare_dataset_models(source, "sales", "regression", ["units", "region"])
+    assert len(leaderboard) >= 4
+    assert leaderboard.iloc[0]["MAE"] <= leaderboard.iloc[-1]["MAE"]
+    assert result["algorithm"] == leaderboard.iloc[0]["Algorithm"]
+    assert result["model"] is not None
+
+
+def test_compare_classification_algorithms_returns_f1_ranked_leaderboard():
+    source = pd.DataFrame({
+        "visits": np.arange(100),
+        "channel": ["web", "store"] * 50,
+        "churn": ["yes" if i % 4 == 0 else "no" for i in range(100)],
+    })
+    leaderboard, result = compare_dataset_models(source, "churn", "classification", ["visits", "channel"])
+    assert len(leaderboard) >= 4
+    assert leaderboard.iloc[0]["F1 (weighted)"] >= leaderboard.iloc[-1]["F1 (weighted)"]
+    assert result["confusion_matrix"].shape[0] == len(result["class_labels"])
+
+
+def test_feature_importance_returns_ranked_features():
+    source = pd.DataFrame({"units": np.arange(60), "region": ["N", "S"] * 30})
+    source["sales"] = source["units"] * 2 + 5
+    result = train_dataset_model(source, "sales", "regression", ["units", "region"])
+    importance = get_feature_importance(result)
+    assert not importance.empty
+    assert list(importance.columns) == ["Feature", "Importance"]
+    assert importance["Importance"].is_monotonic_decreasing
+
+
+def test_classification_confusion_matrix_and_report_are_available():
+    source = pd.DataFrame({
+        "feature": np.arange(80),
+        "label": ["low" if i < 40 else "high" for i in range(80)],
+    })
+    result = train_dataset_model(source, "label", "classification", ["feature"])
+    assert result["confusion_matrix"].shape == (2, 2)
+    assert result["classification_report"] is not None
