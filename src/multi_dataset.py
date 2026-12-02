@@ -276,3 +276,39 @@ def get_feature_importance(result: dict[str, Any]) -> pd.DataFrame:
 
 def make_prediction(model: Any, input_values: dict[str, Any]) -> Any:
     return model.predict(pd.DataFrame([input_values]))[0]
+
+
+def make_display_safe(data: Any) -> Any:
+    """Return a display-only copy with mixed object columns normalized for Arrow.
+
+    Model inputs and exported source data are never changed by this helper.
+    """
+    if not isinstance(data, pd.DataFrame):
+        return data
+    display = data.copy()
+    for column in display.select_dtypes(include=["object"]).columns:
+        display[column] = display[column].map(
+            lambda value: str(value) if pd.notna(value) else pd.NA
+        ).astype("string")
+    return display
+
+
+def outlier_summary(data: pd.DataFrame) -> pd.DataFrame:
+    """Summarize IQR outlier counts for numeric columns without modifying data."""
+    rows = []
+    for column in data.select_dtypes(include=np.number).columns:
+        values = pd.to_numeric(data[column], errors="coerce").dropna()
+        if values.empty:
+            continue
+        q1, q3 = values.quantile([0.25, 0.75])
+        spread = q3 - q1
+        lower, upper = q1 - 1.5 * spread, q3 + 1.5 * spread
+        count = int(((values < lower) | (values > upper)).sum())
+        rows.append({
+            "Column": column, "Outliers": count,
+            "Outlier rate (%)": round(count / len(values) * 100, 2),
+            "Lower IQR bound": float(lower), "Upper IQR bound": float(upper),
+        })
+    return pd.DataFrame(rows, columns=[
+        "Column", "Outliers", "Outlier rate (%)", "Lower IQR bound", "Upper IQR bound"
+    ])
