@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from io import BytesIO
+import hashlib
 
 import numpy as np
 import pandas as pd
@@ -64,7 +65,7 @@ except Exception as exc:
     st.error(f"Could not load this dataset: {exc}")
     st.stop()
 
-st.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
+dataset_id = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()\nst.success(f"Active dataset: {dataset_label} · {len(df):,} rows · {len(df.columns):,} columns")
 overview_tab, analysis_tab, training_tab, prediction_tab, about_tab = st.tabs(
     ["🗂️ Data overview", "📊 Business analysis", "🧠 Model training", "🔮 Prediction", "ℹ️ About"]
 )
@@ -146,13 +147,13 @@ with training_tab:
             with st.spinner("Preparing data and training the model..."):
                 result = train_dataset_model(df, target, task, features, test_fraction)
             st.session_state["veyro_model_result"] = result
-            st.session_state["veyro_model_dataset"] = dataset_label
+            st.session_state["veyro_model_dataset"] = dataset_id
             st.success("Model trained successfully.")
         except Exception as exc:
             st.error(f"Model training failed: {exc}")
 
     result = st.session_state.get("veyro_model_result")
-    if result and st.session_state.get("veyro_model_dataset") == dataset_label:
+    if result and st.session_state.get("veyro_model_dataset") == dataset_id:
         st.markdown("#### Hold-out evaluation")
         st.caption(f"Training rows: {result['train_rows']:,} · Test rows: {result['test_rows']:,} · Target-missing rows excluded: {result['dropped_target_rows']:,}")
         metric_cols = st.columns(len(result["metrics"]))
@@ -171,7 +172,7 @@ with training_tab:
 
 with prediction_tab:
     result = st.session_state.get("veyro_model_result")
-    if not result or st.session_state.get("veyro_model_dataset") != dataset_label:
+    if not result or st.session_state.get("veyro_model_dataset") != dataset_id:
         st.info("Train a model for this dataset in the Model Training tab before making predictions.")
     else:
         st.subheader(f"Predict {result['target']}")
@@ -201,13 +202,13 @@ with prediction_tab:
             try:
                 prediction = make_prediction(result["model"], input_values)
                 st.session_state["veyro_last_prediction"] = {
-                    "dataset": dataset_label, "target": result["target"],
+                    "dataset": dataset_id, "dataset_name": dataset_label, "target": result["target"],
                     "prediction": str(prediction), "inputs": input_values.copy(),
                 }
             except Exception as exc:
                 st.error(f"Prediction failed: {exc}")
         last_prediction = st.session_state.get("veyro_last_prediction")
-        if last_prediction and last_prediction["dataset"] == dataset_label:
+        if last_prediction and last_prediction["dataset"] == dataset_id:
             st.success(f"Predicted {last_prediction['target']}: {last_prediction['prediction']}")
 
 with about_tab:
