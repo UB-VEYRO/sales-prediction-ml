@@ -38,5 +38,8 @@ jobs:
       - name: Train machine learning model
         run: python src/train_model.py
 
+      - name: Compile Python source
+        run: python -m compileall -q src tests multi_dataset_app.py app.py
+
       - name: Run automated tests
         run: python -m pytest tests/ -v
