@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from io import BytesIO
 import hashlib
+import joblib
 
 import numpy as np
 import pandas as pd
@@ -326,6 +327,16 @@ with training_tab:
         metric_cols = st.columns(len(result["metrics"]))
         for col, (name, value) in zip(metric_cols, result["metrics"].items()):
             col.metric(name, f"{value:.4f}")
+        model_buffer = BytesIO()
+        joblib.dump(result["model"], model_buffer)
+        model_buffer.seek(0)
+        st.download_button(
+            "⬇️ Download trained model (.joblib)",
+            data=model_buffer.getvalue(),
+            file_name=f"veyro_{result['task']}_model.joblib",
+            mime="application/octet-stream",
+            help="The exported pipeline includes preprocessing and the fitted estimator.",
+        )
         if result.get("best_params"):
             st.markdown("#### Best hyperparameters")
             st.json(result["best_params"])
