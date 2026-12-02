@@ -581,13 +581,10 @@ with about_tab:
         st.metric("Test RMSE", "$471.21")
 
     st.info(
-        "**How to interpret these estimates**\n\n"
-        "This model identifies patterns in the historical Sample Superstore data, "
-        "but its current test R² of 0.3816 shows that it explains only part of the "
-        "variation in sales. Treat each result as an indicative estimate for "
-        "exploration and learning—not a quote, commitment, or guaranteed business "
-        "forecast. Real-world sales can differ because of factors not represented "
-        "in the dataset."
+        "**How to interpret these results**\n\n"
+        "These results describe one fixed hold-out split, not guaranteed future "
+        "accuracy. Feature importance and prediction patterns are not causal "
+        "explanations."
     )
     st.markdown(
         "[View source code on GitHub](https://github.com/UB-VEYRO/sales-prediction-ml)"
